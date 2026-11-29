@@ -73,6 +73,41 @@ describe('live notifications', () => {
     });
   });
 
+  it('[RT-3] a second arrival on the same open dashboard counts its full amount again', () => {
+    twoAccounts((me, other) => {
+      balanceOf(me.token).then((start) => {
+        visitSignedIn('/dashboard', me.token);
+        liveIsOn();
+        sendMoney(other.token, me.email, 1250);
+        cy.get('.balance-value').should('have.text', `${shekels(start + 1250)}₪`);
+        cy.get('.balance-delta').should('have.text', '');
+
+        // Every frame of the second count: the amount left and the balance shown together.
+        const frames: { balance: number; amount: number }[] = [];
+        cy.window().then((win) => {
+          const agorot = (text: string | null | undefined) =>
+            Number((text ?? '').replace(/\D/g, ''));
+          new win.MutationObserver(() => {
+            const amount = win.document.querySelector('.balance-delta')?.textContent;
+            if (!amount) return;
+            const balance = agorot(win.document.querySelector('.balance-value')?.textContent);
+            const last = frames.at(-1);
+            if (last?.balance !== balance || last.amount !== agorot(amount)) {
+              frames.push({ balance, amount: agorot(amount) });
+            }
+          }).observe(win.document, { subtree: true, childList: true, characterData: true });
+        });
+        sendMoney(other.token, me.email, 700);
+        cy.get('.balance-value').should('have.text', `${shekels(start + 1950)}₪`);
+        cy.get('.balance-delta').should('have.text', '');
+        cy.wrap(frames).should((seen) => {
+          expect(seen[0]).to.deep.equal({ balance: start + 1250, amount: 700 });
+          for (const frame of seen) expect(frame.balance + frame.amount).to.equal(start + 1950);
+        });
+      });
+    });
+  });
+
   it('[RT-3] with reduced motion the new balance shows at once', () => {
     setReducedMotion('reduce');
     twoAccounts((me, other) => {

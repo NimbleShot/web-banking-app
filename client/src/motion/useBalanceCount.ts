@@ -16,6 +16,14 @@ export type CountPhase = 'lead' | 'show' | 'count' | 'land' | 'done';
 export function useBalanceCount(balance: number | null, change: number | null) {
   const [phase, setPhase] = useState<CountPhase>('lead');
   const [elapsed, setElapsed] = useState(0);
+  // Another transfer while the screen stays open (one arriving live) is a new count: it starts
+  // from its beginning, not from where the last one ended.
+  const [counted, setCounted] = useState({ balance, change });
+  if (counted.balance !== balance || counted.change !== change) {
+    setCounted({ balance, change });
+    setPhase('lead');
+    setElapsed(0);
+  }
 
   useEffect(() => {
     if (balance === null || change === null || motionIsReduced()) return;
