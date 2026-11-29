@@ -2,6 +2,7 @@
 import { createApp } from './app';
 import { systemClock } from './clock';
 import { ConfigError, listenHost, loadConfig } from './config';
+import { createLive } from './live';
 import { createLogger } from './logger';
 import { createMailer } from './mail/create-mailer';
 import { StorageError } from './repositories/mongo/models';
@@ -13,6 +14,13 @@ async function main(): Promise<void> {
   // The refusals come before any connection: the mailer's (SEC-5.d), then the storage's.
   const mailer = createMailer(config);
   const storage = await openStorage(config);
+  // Live notifications share the API's port (docs/decisions/0018).
+  const live = createLive({
+    config,
+    logger,
+    clock: systemClock,
+    users: storage.repositories.users,
+  });
   let app: ReturnType<typeof createApp>;
   try {
     app = createApp({
@@ -44,6 +52,7 @@ async function main(): Promise<void> {
       'server listening',
     );
   });
+  live.attach(server);
 }
 
 main().catch((error: unknown) => {

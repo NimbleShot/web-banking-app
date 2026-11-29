@@ -16,6 +16,8 @@ info:
     - Authenticated operations take `Authorization: Bearer <JWT>`, returned by passcode
       verification and login and valid for one hour (docs/decisions/0004). There is no logout
       operation: the client discards the token.
+    - Live notifications travel over a Socket.IO connection signed in with the same token; its
+      events are described under `x-socket-events` (docs/decisions/0018).
 
     Storage (docs/decisions/0013): with `MONGODB_URI` set, the server keeps its data in four
     MongoDB collections; without it, in memory (refused in production).
@@ -53,6 +55,32 @@ tags:
     description: The signed-in user's account, balance and transactions.
   - name: transfers
     description: Sending money to another verified user.
+
+# Messages the server pushes, which OpenAPI has no object for (docs/decisions/0018). Tools ignore
+# this extension; the server's tests hold the implementation to it.
+x-socket-events:
+  description: |
+    A Socket.IO connection (protocol v5, Socket.IO 4) on the API's own origin, default path
+    `/socket.io/`, lets the server tell a signed-in page about money it receives.
+    - The client sends its access token in the handshake, `io(origin, { auth: { token } })`,
+      never in the URL. A missing, malformed or expired token, or one whose user is gone, is
+      refused with a `connect_error` whose message is `UNAUTHORIZED`; a failure on the server's
+      side is refused with `INTERNAL_ERROR`.
+    - A connection hears only its own user's events. The server closes it when its token
+      expires (the client sees the disconnect reason `io server disconnect`).
+    - An event for a user with no open connection is not kept: a client reloads its data after
+      every (re)connect.
+  x-requirements: [RT-1, RT-2]
+  events:
+    transferReceived:
+      description: |
+        Sent to every open connection of a transfer's recipient once it is stored, with the
+        transfer as the recipient reads it: the sender's email and a positive amount. A repeated
+        transfer request sends it again with the same `id`, so a client ignores an id it has
+        already handled.
+      x-requirements: [RT-2]
+      payload:
+        $ref: '#/components/schemas/Transaction'
 
 paths:
   /api/v1/auth/signup:

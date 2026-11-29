@@ -45,6 +45,8 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `@types/node` | dev | ^24.19 (24.19.2) | server | P02 | Node 24 types |
 | `@types/supertest` | dev | ^7.2 (7.2.1) | server | P02 | Supertest types |
 | `@types/cors` | dev | ^2.8 (2.8.19) | server | P02 | `cors` types |
+| `socket.io` | runtime | ^4.8 (4.8.4) | server | P07 | Live notifications on the API's port: the access token in the handshake, one room per user ([ADR-0018](decisions/0018-live-transfer-notifications.md), RT-1, RT-2) |
+| `socket.io-client` | dev | ^4.8 (4.8.4) | server | P07 | Connects to a real server in the live-connection tests, as the page does |
 | `mongodb-memory-server` | dev | ^11.3 (11.3.0) | server | P03 | A throwaway MongoDB replica set for the Mongo tests and `test:api` (transactions need a replica set) |
 | `mongod` | system | 8.2.6 (`mongodb-memory-server`'s default) | — | P03 | Downloaded on first use (~120 MB) into `~/.cache/mongodb-binaries`, locally and on the CI runner |
 | `react` | runtime | ^19.3 (19.3.1) | client | P05 | The UI library |
