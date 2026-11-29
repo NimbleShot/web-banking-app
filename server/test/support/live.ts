@@ -9,19 +9,27 @@ import {
   type SocketOptions,
 } from 'socket.io-client';
 import type { components } from '../../../api/generated/schema';
-import { createLive } from '../../src/live';
+import { createLive, type Notifier } from '../../src/live';
 import { buildTestHarness, type TestAppOptions } from './app';
 
 type Transaction = components['schemas']['Transaction'];
 
 export async function startLiveApp(options: TestAppOptions = {}) {
-  const h = buildTestHarness(options);
+  // The app announces through the live server, which is built below from the same stores.
+  const relay: { to?: Notifier } = {};
+  const h = buildTestHarness({
+    ...options,
+    notifier: {
+      transferReceived: (userId, transaction) => relay.to?.transferReceived(userId, transaction),
+    },
+  });
   const live = createLive({
     config: h.deps.config,
     clock: h.clock,
     logger: h.deps.logger,
     users: h.users,
   });
+  relay.to = live.notifier;
   const server = createServer(h.app);
   live.attach(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -68,9 +76,21 @@ export function heard(socket: Socket): Transaction[] {
   return events;
 }
 
+/** The next `count` `transferReceived` events the socket hears. */
+export const nextTransfers = (socket: Socket, count: number) =>
+  new Promise<Transaction[]>((resolve) => {
+    const events: Transaction[] = [];
+    const listener = (transaction: Transaction) => {
+      events.push(transaction);
+      if (events.length < count) return;
+      socket.off('transferReceived', listener);
+      resolve(events);
+    };
+    socket.on('transferReceived', listener);
+  });
+
 /** The next `transferReceived` the socket hears. */
-export const nextTransfer = (socket: Socket) =>
-  new Promise<Transaction>((resolve) => socket.once('transferReceived', resolve));
+export const nextTransfer = async (socket: Socket) => (await nextTransfers(socket, 1))[0];
 
 /** The reason the server gives when it closes the socket. */
 export const disconnectReason = (socket: Socket) =>

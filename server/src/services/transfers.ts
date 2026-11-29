@@ -12,7 +12,13 @@ export type Transaction = {
 };
 
 export type SendOutcome =
-  | { result: 'sent'; transaction: Transaction; balance: number }
+  | {
+      result: 'sent';
+      transaction: Transaction;
+      balance: number;
+      /** The same transfer as its recipient reads it, for the live announcement (RT-2). */
+      recipient: { userId: string; transaction: Transaction };
+    }
   | {
       result:
         | 'unknown-sender'
@@ -68,6 +74,10 @@ export function createTransferService(deps: {
         result: 'sent',
         transaction: asReadBy(outcome.record, userId),
         balance: outcome.balance,
+        recipient: {
+          userId: outcome.record.toUserId,
+          transaction: asReadBy(outcome.record, outcome.record.toUserId),
+        },
       };
     },
 

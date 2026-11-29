@@ -4,6 +4,7 @@ import type { Logger } from 'pino';
 import { type AppDeps, createApp } from '../../src/app';
 import { type AppConfig, DEV_CORS_ORIGIN } from '../../src/config';
 import type { ResponseViolation } from '../../src/http/contract';
+import type { Notifier } from '../../src/live';
 import { createLogger } from '../../src/logger';
 import { OutboxMailer } from '../../src/mail/outbox';
 import { InMemoryPasswordResetRepository } from '../../src/repositories/password-resets';
@@ -46,6 +47,8 @@ export type TestAppOptions = {
   config?: Partial<AppConfig>;
   /** Replaces the silent logger, e.g. with createLogger(level, destination) to capture lines. */
   logger?: Logger;
+  /** Receives the live announcements (startLiveApp in test/support/live.ts); none by default. */
+  notifier?: Notifier;
 };
 
 /**
@@ -56,6 +59,7 @@ export function buildTestHarness({
   routes,
   config = {},
   logger = createLogger('silent'),
+  notifier,
 }: TestAppOptions = {}) {
   const clock = new ManualClock();
   const outbox = new OutboxMailer();
@@ -69,6 +73,7 @@ export function buildTestHarness({
     clock,
     mailer: outbox,
     repositories: { users, pendingSignUps, passwordResets, transactions },
+    ...(notifier && { notifier }),
     onResponseViolation: (violation) => violations.push(violation),
   };
   return {

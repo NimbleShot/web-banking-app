@@ -5,7 +5,10 @@ record per transfer and the conditional debit:
 [ADR-0003](../decisions/0003-money-in-agorot-one-record-per-transfer.md). The debit, the credit
 and the record are one MongoDB transaction: either all three are committed, or the transaction
 is aborted and nothing changed (rollback). The one-time key that makes a repeated request move
-money once: [ADR-0016](../decisions/0016-transfer-idempotency-key.md).
+money once: [ADR-0016](../decisions/0016-transfer-idempotency-key.md). After the answer, the
+recipient's open pages hear about it over their Socket.IO connections; a recipient with none
+open misses the message and sees the transfer in the list:
+[ADR-0018](../decisions/0018-live-transfer-notifications.md).
 
 ```mermaid
 sequenceDiagram
@@ -14,6 +17,7 @@ sequenceDiagram
     participant C as Client (React)
     participant API as API (Express)
     participant DB as MongoDB
+    participant R as Recipient's open pages
 
     U->>C: recipient email, amount in shekels
     C->>C: 12.50 becomes 1250 agorot, and a new one-time key
@@ -34,6 +38,7 @@ sequenceDiagram
             Note over API,DB: a repeat (e.g. resent by the browser): nothing is written
             API->>DB: commitTransaction
             API-->>C: 201 TransferResult (the first record, the balance now)
+            API-)R: transferReceived again, the same id (the page ignores it)
         else the sender has a record with this key, another recipient or amount
             API->>DB: abortTransaction
             API-->>C: 422 IDEMPOTENCY_KEY_REUSED
@@ -60,6 +65,7 @@ sequenceDiagram
                         API->>DB: commitTransaction
                         API-->>C: 201 TransferResult (record, new balance)
                         C->>U: show the new balance
+                        API-)R: transferReceived (the sender's email, a positive amount)
                     end
                 end
             end

@@ -29,6 +29,7 @@ async function main(): Promise<void> {
       clock: systemClock,
       mailer,
       repositories: storage.repositories,
+      notifier: live.notifier,
     });
   } catch (error) {
     // An open database connection would keep the process alive after the failure.

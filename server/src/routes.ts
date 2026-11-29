@@ -15,6 +15,7 @@ import { ACCESS_TOKEN_TTL_SECONDS, type TokenService } from './services/tokens';
 import { sendAfterAnswer } from './mail/after-answer';
 import { createSignUpService } from './services/sign-up';
 import { type SendOutcome, type Transaction, createTransferService } from './services/transfers';
+import type { Notifier } from './live';
 
 type Schemas = components['schemas'];
 
@@ -43,6 +44,7 @@ const transactionBody = (transaction: Transaction): Schemas['Transaction'] => ({
 export type RouteDeps = Pick<AppDeps, 'config' | 'clock' | 'logger' | 'mailer' | 'repositories'> & {
   /** The app's one token service, shared with the token check. */
   tokens: TokenService;
+  notifier: Notifier;
 };
 
 /**
@@ -203,6 +205,17 @@ export function createRoutes(deps: RouteDeps): Router {
       balance: outcome.balance,
     };
     res.status(201).json(body);
+    // RT-2: the recipient's open pages hear about it once the answer is out, so announcing can
+    // never change the answer. A repeated request announces the same id again; the page ignores
+    // an id it has shown (docs/decisions/0018).
+    try {
+      deps.notifier.transferReceived(
+        outcome.recipient.userId,
+        transactionBody(outcome.recipient.transaction),
+      );
+    } catch (error) {
+      req.log.error({ err: error }, 'live announcement failed');
+    }
   });
 
   return router;
