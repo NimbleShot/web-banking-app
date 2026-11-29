@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router';
+import { LiveConnection } from '../live/LiveConnection';
 import { readToken } from './session';
 
-/** The layout route around every signed-in screen. */
+/** The layout route around every signed-in screen, with the visit's live connection. */
 export function RequireSession() {
   const navigate = useNavigate();
 
@@ -16,5 +17,11 @@ export function RequireSession() {
     return () => window.removeEventListener('pageshow', recheck);
   }, [navigate]);
 
-  return readToken() ? <Outlet /> : <Navigate to="/login" replace />;
+  return readToken() ? (
+    <LiveConnection>
+      <Outlet />
+    </LiveConnection>
+  ) : (
+    <Navigate to="/login" replace />
+  );
 }

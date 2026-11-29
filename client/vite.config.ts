@@ -33,8 +33,11 @@ export default defineConfig({
     // The API's default CORS origin is this port, so a busy port fails instead of moving.
     port: 5173,
     strictPort: true,
-    // Same-origin calls in development: only the API's paths reach the Express server, which
-    // outside production listens on 127.0.0.1 only.
-    proxy: { '/api': 'http://127.0.0.1:3000' },
+    // Same-origin calls in development: only the API's paths and its live connection (with its
+    // WebSocket upgrade) reach the Express server, which outside production listens on 127.0.0.1.
+    proxy: {
+      '/api': 'http://127.0.0.1:3000',
+      '/socket.io': { target: 'http://127.0.0.1:3000', ws: true },
+    },
   },
 });

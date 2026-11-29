@@ -1,4 +1,5 @@
 import { BANK_NAME } from '../brand';
+import { Notifications } from './Notifications';
 import { SignOutButton } from './SignOutButton';
 
 type HeaderProps = {
@@ -34,6 +35,7 @@ export function Header({ label, signedIn = false, userEmail }: HeaderProps) {
       )}
       {signedIn && (
         <div className="header-account">
+          <Notifications />
           {userEmail && <span className="header-email">{userEmail}</span>}
           <SignOutButton />
         </div>

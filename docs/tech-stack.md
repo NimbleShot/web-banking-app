@@ -62,6 +62,7 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `eslint-plugin-react-hooks` | dev | ^7.1 (7.1.1) | client | P05 | Lints the rules of hooks |
 | `eslint-plugin-react-refresh` | dev | ^0.5 (0.5.8) | client | P05 | Keeps component files compatible with fast refresh |
 | `create-vite` | npx | 9.3.4 | client | P05 | The reference template for `client/` (`--template react-ts --eslint`), run once. TypeScript and ESLint stay at the repo root, so there is one copy of each |
+| `socket.io-client` | runtime | ^4.8 (4.8.4) | client | P07 | The page's live connection: one per signed-in visit, the token in the handshake ([ADR-0018](decisions/0018-live-transfer-notifications.md), RT-3, RT-4) |
 | `openapi-fetch` | runtime | ^0.17 (0.17.0) | client | P05 | API calls typed from the generated contract ([ADR-0006](decisions/0006-contract-enforcement-and-api-conventions.md)) |
 | `jest` | dev | ^30.5 (30.5.2) | client | P05 | Unit tests of the form, passcode and money rules; `npm test` in `check` |
 | `@jest/globals` | dev | ^30.5 (30.5.2) | client | P05 | Typed `describe`/`it`/`expect` imports |

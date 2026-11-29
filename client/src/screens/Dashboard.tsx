@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { components } from '../../../api/generated/schema';
 import { api, attempt, failureMessage, type Failure } from '../api/client';
@@ -10,6 +10,7 @@ import { ArrowIcon } from '../components/icons';
 import { Page } from '../components/Page';
 import { TransactionList } from '../components/TransactionList';
 import { formatBalance, formatRemaining } from '../format';
+import { useLive } from '../live/live';
 import { onSent, takeSent } from '../motion/justSent';
 import { useBalanceCount } from '../motion/useBalanceCount';
 
@@ -21,8 +22,11 @@ type Loaded = {
   items: components['schemas']['Transaction'][] | null;
   failures: Failure[];
   now: Date;
-  /** The transfer just sent from the send-money screen, which the balance counts down. */
-  sent: components['schemas']['Transaction'] | null;
+  /**
+   * The transfer the balance counts: one just sent from the send-money screen (down), or one that
+   * just arrived over the live connection (up, RT-3).
+   */
+  moved: components['schemas']['Transaction'] | null;
 };
 
 async function loadDashboard(): Promise<Loaded> {
@@ -41,7 +45,7 @@ async function loadDashboard(): Promise<Loaded> {
     items: list.ok ? list.data.items : null,
     failures: [...(me.ok ? [] : [me.failure]), ...(list.ok ? [] : [list.failure])],
     now: new Date(),
-    sent: null,
+    moved: null,
   };
 }
 
@@ -58,20 +62,56 @@ export function Dashboard() {
   const endIfExpired = useSessionEnd();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [loads, setLoads] = useState(0);
+  const live = useLive();
+  const listen = live?.listen;
+  // The newest transfer announced over the live connection, until a load that started after it
+  // has shown it.
+  const arrivedId = useRef<string | null>(null);
 
   // A transfer that lands after the user came back here reloads the balance, and counts it.
   useEffect(() => onSent(() => setLoads((count) => count + 1)), []);
 
+  // RT-3: money that arrives reloads the balance and the list, and is counted in. A (re)connect
+  // reloads too, since nothing is announced while the connection is down.
+  useEffect(
+    () =>
+      listen?.({
+        connected: () => setLoads((count) => count + 1),
+        arrived: (transaction) => {
+          arrivedId.current = transaction.id;
+          setLoads((count) => count + 1);
+        },
+      }),
+    [listen],
+  );
+
   useEffect(() => {
     let current = true;
+    // Read when the load starts: one already on its way when money arrived can't contain it, so
+    // the id waits for the load the arrival started.
+    const receivedId = arrivedId.current;
     void loadDashboard().then((result) => {
       if (!current) return;
       const sentId = takeSent();
+      if (receivedId !== null && arrivedId.current === receivedId) arrivedId.current = null;
       if (result.failures.some((failure) => endIfExpired(failure))) return;
-      // Only money this user sent: the other side of a transfer has the same id.
-      const sent =
-        result.account && result.items?.find((item) => item.id === sentId && item.amount < 0);
-      setLoaded({ ...result, sent: sent ?? null });
+      // Sent or received by this user: the other side of a transfer has the same id.
+      const moved =
+        result.account &&
+        result.items?.find(
+          (item) =>
+            (item.id === sentId && item.amount < 0) || (item.id === receivedId && item.amount > 0),
+        );
+      setLoaded((previous) => ({
+        ...result,
+        // A reload with nothing new to count lets a count already playing finish, unless the
+        // balance it counts towards has changed.
+        moved:
+          moved ??
+          (previous?.account && previous.account.balance === result.account?.balance
+            ? previous.moved
+            : null),
+      }));
     });
     return () => {
       current = false;
@@ -80,15 +120,15 @@ export function Dashboard() {
 
   const account = loaded?.account ?? null;
   const failure = loaded?.failures[0];
-  const sent = loaded?.sent ?? null;
-  const count = useBalanceCount(account?.balance ?? null, sent?.amount ?? null);
+  const moved = loaded?.moved ?? null;
+  const count = useBalanceCount(account?.balance ?? null, moved?.amount ?? null);
   const shownText = count.shown === null ? null : formatBalance(count.shown);
   const trueText = account ? formatBalance(account.balance) : null;
   const longNumber = Math.max(shownText?.length ?? 0, trueText?.length ?? 0) > 10;
 
   // The new row waits until the count has used the amount up, then opens into the list.
-  const rowHeld = sent !== null && ['lead', 'show', 'count'].includes(count.phase);
-  const listed = rowHeld ? loaded?.items?.filter((item) => item.id !== sent.id) : loaded?.items;
+  const rowHeld = moved !== null && ['lead', 'show', 'count'].includes(count.phase);
+  const listed = rowHeld ? loaded?.items?.filter((item) => item.id !== moved.id) : loaded?.items;
 
   return (
     <Page
@@ -105,7 +145,7 @@ export function Dashboard() {
             YOUR BALANCE
           </h1>
           <div className={`balance-delta balance-delta-${count.phase}`} aria-hidden="true">
-            {sent && count.phase !== 'done' && formatRemaining(sent.amount, count.remaining)}
+            {moved && count.phase !== 'done' && formatRemaining(moved.amount, count.remaining)}
           </div>
           <p className={`balance-amount ${longNumber ? 'balance-amount-long' : ''}`}>
             <span className="balance-aura" aria-hidden="true" />
@@ -116,9 +156,11 @@ export function Dashboard() {
             {trueText && <span className="sr-only">{trueText} ₪</span>}
           </p>
           <p className="sr-only" role="status">
-            {sent &&
+            {moved &&
               trueText &&
-              `Sent ${formatBalance(sent.amount)} ₪ to ${sent.counterpartyEmail}. Your balance is now ${trueText} ₪.`}
+              (moved.amount < 0
+                ? `Sent ${formatBalance(moved.amount)} ₪ to ${moved.counterpartyEmail}. Your balance is now ${trueText} ₪.`
+                : `Received ${formatBalance(moved.amount)} ₪ from ${moved.counterpartyEmail}. Your balance is now ${trueText} ₪.`)}
           </p>
           <Link to="/transfer" className="button-primary balance-send">
             Send money
@@ -136,7 +178,7 @@ export function Dashboard() {
                 items={listed}
                 now={loaded.now}
                 labelledBy={LIST_TITLE_ID}
-                arrivingId={count.phase === 'land' ? sent?.id : undefined}
+                arrivingId={count.phase === 'land' ? moved?.id : undefined}
               />
             )
           ) : (

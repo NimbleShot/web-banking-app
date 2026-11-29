@@ -18,7 +18,7 @@ describe("the page's content security policy", () => {
       'style-src': ["'self'"],
       'font-src': ["'self'"],
       'img-src': ["'self'"],
-      'connect-src': ["'self'", 'https://api.example.com'],
+      'connect-src': ["'self'", 'https://api.example.com', 'wss://api.example.com'],
       'base-uri': ["'none'"],
       'form-action': ["'self'"],
     });

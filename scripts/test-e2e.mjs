@@ -182,7 +182,7 @@ try {
         host: '127.0.0.1',
         port: 4173,
         strictPort: false,
-        proxy: { '/api': target },
+        proxy: { '/api': target, '/socket.io': { target, ws: true } },
       },
     });
     const appUrl = site.resolvedUrls?.local[0]?.replace(/\/$/, '');
