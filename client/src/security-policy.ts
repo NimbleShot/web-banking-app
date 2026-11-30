@@ -1,7 +1,8 @@
 // The page's content security policy (DP-4, docs/decisions/0017), written into index.html at build
 // time by vite.config.ts. Everything the page loads is its own: scripts, styles, self-hosted fonts
-// and images. It may call the API at VITE_API_URL, or its own origin when that is unset. What a
-// <meta> policy can't hold (frame-ancestors) is a response header in render.yaml.
+// and images. It may call the API at VITE_API_URL (and open its live connection there), or its
+// own origin when that is unset. What a <meta> policy can't hold (frame-ancestors) is a response
+// header in render.yaml.
 
 /**
  * VITE_API_URL, checked: exactly an origin (`https://api.example.com`), or undefined when unset or
@@ -28,6 +29,15 @@ export function apiOrigin(raw: string | undefined, required = false): string | u
   return raw;
 }
 
+/**
+ * The API's origin for the live connection's WebSocket (docs/decisions/0018): a CSP source
+ * `https://host` doesn't cover `wss://host`, so the policy lists both. `'self'` covers the page's
+ * own origin in either form.
+ */
+export function webSocketOrigin(api: string): string {
+  return api.replace(/^http/, 'ws');
+}
+
 /** The policy for a page whose API is at `api` (an origin), or at its own origin. */
 export function contentSecurityPolicy(api: string | undefined): string {
   return [
@@ -36,7 +46,7 @@ export function contentSecurityPolicy(api: string | undefined): string {
     "style-src 'self'",
     "font-src 'self'",
     "img-src 'self'",
-    `connect-src 'self'${api ? ` ${api}` : ''}`,
+    `connect-src 'self'${api ? ` ${api} ${webSocketOrigin(api)}` : ''}`,
     "base-uri 'none'",
     "form-action 'self'",
   ].join('; ');

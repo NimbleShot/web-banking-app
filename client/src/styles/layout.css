@@ -320,6 +320,89 @@
   overflow-wrap: anywhere;
 }
 
+/* The bell and the list of money received during the visit (RT-4) */
+.site-header:has(.notifications) {
+  z-index: 10;
+}
+
+.notifications {
+  position: relative;
+}
+
+/* Two classes: forms.css loads later, and .button-ghost's padding would squeeze the icon. */
+.button-ghost.bell {
+  position: relative;
+  justify-content: center;
+  width: 44px;
+  padding: 0;
+}
+
+.bell[aria-expanded='true'] {
+  color: #fff;
+  border-color: rgb(196 181 253 / 0.8);
+}
+
+.bell-count {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--color-glow);
+  box-shadow: 0 0 12px 3px var(--color-glow-soft);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  animation: bell-pop 0.45s var(--ease-move) both;
+}
+
+@keyframes bell-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Under the bell, right-aligned; Notifications.tsx shifts it right if it would leave the screen. */
+.notifications-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(380px, calc(100vw - 32px));
+}
+
+.card.notifications-card {
+  padding: 22px 24px 18px;
+}
+
+.notifications-card .tx-list {
+  max-height: 320px;
+}
+
+.notifications-empty {
+  margin: 0;
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--row-line);
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell-count {
+    animation: none;
+  }
+}
+
 /* The login page's hero */
 /* The signed-out frame: the hero folds away while the card slides to the middle. */
 .frame {

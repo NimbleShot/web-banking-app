@@ -36,12 +36,12 @@ export function wrongCode(code: string): string {
   return String((Number(code) + 1) % 1_000_000).padStart(6, '0');
 }
 
-/** Moves money through the API, as the token's user. */
-export function sendMoney(token: string, toEmail: string, amount: number) {
+/** Moves money through the API, as the token's user, under a new one-time key unless `key` is given. */
+export function sendMoney(token: string, toEmail: string, amount: number, key = newTransferKey()) {
   return cy.request({
     method: 'POST',
     url: `${apiUrl()}/api/v1/transfers`,
-    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': newTransferKey() },
+    headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': key },
     body: { toEmail, amount },
   });
 }

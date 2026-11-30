@@ -7,7 +7,7 @@
 //   npm run test:e2e -- --spec client/cypress/e2e/foo.cy.ts   one spec (repeat for more)
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { readdirSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import cypress from 'cypress';
 import memoryServer from 'mongodb-memory-server';
@@ -16,6 +16,7 @@ import { build, preview } from 'vite';
 const { MongoMemoryReplSet } = memoryServer;
 
 const SPEC_DIR = 'client/cypress/e2e';
+const SCREENSHOT_DIR = 'client/cypress/screenshots';
 const READY_TIMEOUT_MS = 30_000;
 
 const secret = () => randomBytes(32).toString('base64');
@@ -139,7 +140,9 @@ async function runCypress(spec, appUrl, apiUrl) {
       browser: 'chrome',
       project: 'client',
       spec,
-      config: { baseUrl: appUrl, expose: { apiUrl } },
+      // Cleared once per `test:e2e` instead (below): Cypress runs once per spec here, so its own
+      // clearing deleted an earlier spec's failure screenshots.
+      config: { baseUrl: appUrl, expose: { apiUrl }, trashAssetsBeforeRuns: false },
     });
     if (result.status === 'failed') {
       console.error(`test:e2e: Cypress could not run ${spec}: ${result.message}`);
@@ -171,6 +174,7 @@ try {
     replSet: { count: 1, storageEngine: 'wiredTiger' },
   });
 
+  rmSync(SCREENSHOT_DIR, { recursive: true, force: true });
   const failed = [];
   for (const [index, spec] of specs.entries()) {
     const { child: api, port } = await startApi(database.getUri(`e2e-${index}`));
@@ -182,7 +186,7 @@ try {
         host: '127.0.0.1',
         port: 4173,
         strictPort: false,
-        proxy: { '/api': target },
+        proxy: { '/api': target, '/socket.io': { target, ws: true } },
       },
     });
     const appUrl = site.resolvedUrls?.local[0]?.replace(/\/$/, '');
@@ -198,8 +202,9 @@ try {
     stopProcess(api);
   }
 
-  if (failed.length > 0) console.error(`test:e2e: failed:\n  ${failed.join('\n  ')}`);
-  else console.log(`test:e2e: ${passedTests} tests passed in ${specs.length} spec files`);
+  if (failed.length > 0) {
+    console.error(`test:e2e: failed:\n  ${failed.join('\n  ')}\nscreenshots: ${SCREENSHOT_DIR}`);
+  } else console.log(`test:e2e: ${passedTests} tests passed in ${specs.length} spec files`);
   exitCode = failed.length === 0 ? 0 : 1;
 } catch (error) {
   console.error(`test:e2e: ${error instanceof Error ? error.message : error}`);

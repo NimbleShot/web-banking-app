@@ -121,6 +121,14 @@ browser can resend a request whose answer was lost.
 | DP-4 | The API and the front end deploy from the repository | A deploy file describes both services. The server runs from a compiled build. The built front end finds the API by its address, serves deep links, and sends a content security policy |
 | DP-5 | The deployed app works end to end | On the deployed app, accounts signed up with emailed codes log in and transfer money, and each side sees the record. The page's security policy blocks nothing the app needs. A forged `X-Forwarded-For` doesn't change the client the rate limits count |
 
+### Realtime (phase 7)
+| ID | Requirement | Acceptance check |
+|----|-------------|------------------|
+| RT-1 | The live connection signs in with the user's access token | A connection with a valid token is accepted for that token's user only. One with no token, a malformed or expired token, or a token whose user is gone is refused as unauthorized. The server closes an open connection when its token expires |
+| RT-2 | A transfer is announced live to its recipient only | After a transfer, every open connection of the recipient receives the transfer as the recipient reads it (the sender's email, a positive amount, the record's id). The sender and other users receive nothing; a refused transfer announces nothing; a repeated request announces the same id |
+| RT-3 | The recipient's open dashboard updates without a refresh | The balance and the list update when money arrives, and the incoming amount counts into the balance (at once with reduced motion). A repeated announcement changes nothing. A reconnect reloads the dashboard. A refused or expired connection ends the session with the usual notice |
+| RT-4 | A notification icon lists the money received during the visit | On every signed-in screen the header shows how many transfers arrived and haven't been looked at. Pressing it opens a list of them (sender, amount, time) and clears the count. The list lasts for the visit: a reload or sign-out empties it |
+
 ### Reserved prefixes (minted when their phase is specified)
 `DM` Mongo (phase 3) · `DP` deployment (6) · `UX` Figma and theme (4, 5) · `RT` realtime (7) ·
 `CB` chatbot (8) · `AI` assistant (9) · `DK` Docker (10) · `VC` video call (11) · `QA` tests

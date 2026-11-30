@@ -45,6 +45,8 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `@types/node` | dev | ^24.19 (24.19.2) | server | P02 | Node 24 types |
 | `@types/supertest` | dev | ^7.2 (7.2.1) | server | P02 | Supertest types |
 | `@types/cors` | dev | ^2.8 (2.8.19) | server | P02 | `cors` types |
+| `socket.io` | runtime | ^4.8 (4.8.4) | server | P07 | Live notifications on the API's port: the access token in the handshake, one room per user ([ADR-0018](decisions/0018-live-transfer-notifications.md), RT-1, RT-2) |
+| `socket.io-client` | dev | ^4.8 (4.8.4) | server | P07 | Connects to a real server in the live-connection tests, as the page does |
 | `mongodb-memory-server` | dev | ^11.3 (11.3.0) | server | P03 | A throwaway MongoDB replica set for the Mongo tests and `test:api` (transactions need a replica set) |
 | `mongod` | system | 8.2.6 (`mongodb-memory-server`'s default) | — | P03 | Downloaded on first use (~120 MB) into `~/.cache/mongodb-binaries`, locally and on the CI runner |
 | `react` | runtime | ^19.3 (19.3.1) | client | P05 | The UI library |
@@ -60,6 +62,7 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `eslint-plugin-react-hooks` | dev | ^7.1 (7.1.1) | client | P05 | Lints the rules of hooks |
 | `eslint-plugin-react-refresh` | dev | ^0.5 (0.5.8) | client | P05 | Keeps component files compatible with fast refresh |
 | `create-vite` | npx | 9.3.4 | client | P05 | The reference template for `client/` (`--template react-ts --eslint`), run once. TypeScript and ESLint stay at the repo root, so there is one copy of each |
+| `socket.io-client` | runtime | ^4.8 (4.8.4) | client | P07 | The page's live connection: one per signed-in visit, the token in the handshake ([ADR-0018](decisions/0018-live-transfer-notifications.md), RT-3, RT-4) |
 | `openapi-fetch` | runtime | ^0.17 (0.17.0) | client | P05 | API calls typed from the generated contract ([ADR-0006](decisions/0006-contract-enforcement-and-api-conventions.md)) |
 | `jest` | dev | ^30.5 (30.5.2) | client | P05 | Unit tests of the form, passcode and money rules; `npm test` in `check` |
 | `@jest/globals` | dev | ^30.5 (30.5.2) | client | P05 | Typed `describe`/`it`/`expect` imports |

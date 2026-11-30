@@ -4,12 +4,14 @@ import type { Logger } from 'pino';
 import { type AppDeps, createApp } from '../../src/app';
 import { type AppConfig, DEV_CORS_ORIGIN } from '../../src/config';
 import type { ResponseViolation } from '../../src/http/contract';
+import type { Notifier } from '../../src/live';
 import { createLogger } from '../../src/logger';
 import { OutboxMailer } from '../../src/mail/outbox';
 import { InMemoryPasswordResetRepository } from '../../src/repositories/password-resets';
 import { InMemoryPendingSignUpRepository } from '../../src/repositories/pending-sign-ups';
 import { InMemoryTransactionRepository } from '../../src/repositories/transactions';
 import { InMemoryUserRepository } from '../../src/repositories/users';
+import { createTokenService } from '../../src/services/tokens';
 import { ManualClock } from './clock';
 
 const violations: ResponseViolation[] = [];
@@ -46,6 +48,8 @@ export type TestAppOptions = {
   config?: Partial<AppConfig>;
   /** Replaces the silent logger, e.g. with createLogger(level, destination) to capture lines. */
   logger?: Logger;
+  /** Receives the live announcements (startLiveApp in test/support/live.ts); none by default. */
+  notifier?: Notifier;
 };
 
 /**
@@ -56,6 +60,7 @@ export function buildTestHarness({
   routes,
   config = {},
   logger = createLogger('silent'),
+  notifier,
 }: TestAppOptions = {}) {
   const clock = new ManualClock();
   const outbox = new OutboxMailer();
@@ -63,18 +68,24 @@ export function buildTestHarness({
   const pendingSignUps = new InMemoryPendingSignUpRepository();
   const passwordResets = new InMemoryPasswordResetRepository();
   const transactions = new InMemoryTransactionRepository(users);
+  const appConfig = testConfig(config);
+  // Built here, as server.ts does, so the live connection can share it (test/support/live.ts).
+  const tokens = createTokenService({ secret: appConfig.jwtSecret, clock });
   const deps: AppDeps = {
-    config: testConfig(config),
+    config: appConfig,
     logger,
     clock,
     mailer: outbox,
     repositories: { users, pendingSignUps, passwordResets, transactions },
+    tokens,
+    ...(notifier && { notifier }),
     onResponseViolation: (violation) => violations.push(violation),
   };
   return {
     app: createApp(deps, routes),
     deps,
     clock,
+    tokens,
     outbox,
     users,
     pendingSignUps,

@@ -2,9 +2,11 @@
 import { createApp } from './app';
 import { systemClock } from './clock';
 import { ConfigError, listenHost, loadConfig } from './config';
+import { createLive } from './live';
 import { createLogger } from './logger';
 import { createMailer } from './mail/create-mailer';
 import { StorageError } from './repositories/mongo/models';
+import { createTokenService } from './services/tokens';
 import { openStorage } from './storage';
 
 async function main(): Promise<void> {
@@ -13,6 +15,16 @@ async function main(): Promise<void> {
   // The refusals come before any connection: the mailer's (SEC-5.d), then the storage's.
   const mailer = createMailer(config);
   const storage = await openStorage(config);
+  // One token service for the routes and the live connection, which shares the API's port
+  // (docs/decisions/0018).
+  const tokens = createTokenService({ secret: config.jwtSecret, clock: systemClock });
+  const live = createLive({
+    config,
+    logger,
+    clock: systemClock,
+    tokens,
+    users: storage.repositories.users,
+  });
   let app: ReturnType<typeof createApp>;
   try {
     app = createApp({
@@ -21,6 +33,8 @@ async function main(): Promise<void> {
       clock: systemClock,
       mailer,
       repositories: storage.repositories,
+      tokens,
+      notifier: live.notifier,
     });
   } catch (error) {
     // An open database connection would keep the process alive after the failure.
@@ -44,6 +58,7 @@ async function main(): Promise<void> {
       'server listening',
     );
   });
+  live.attach(server);
 }
 
 main().catch((error: unknown) => {

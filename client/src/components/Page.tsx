@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { BANK_NAME } from '../brand';
+import { useLive } from '../live/live';
 import { Background } from './Background';
 import { Header } from './Header';
 
@@ -29,8 +30,10 @@ export function Page({
   contentClassName = '',
   children,
 }: PageProps) {
+  const live = useLive();
   return (
-    <div className="page">
+    // data-live says whether the visit's live connection is up (the browser tests wait for it).
+    <div className="page" data-live={live ? (live.connected ? 'on' : 'off') : undefined}>
       <PageTitle title={title} />
       <Background centered />
       <Header label={label} signedIn={signedIn} userEmail={userEmail} />
