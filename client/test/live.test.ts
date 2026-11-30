@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import type { components } from '../../api/generated/schema';
 import { arrive, lookAt, NO_ARRIVALS } from '../src/live/arrivals';
-import { afterClose, afterRefusal } from '../src/live/ending';
+import { afterClose, afterRefusal, endsSession } from '../src/live/ending';
 import { contentSecurityPolicy } from '../src/security-policy';
 
 type Transaction = components['schemas']['Transaction'];
@@ -33,6 +33,15 @@ describe('the live connection on the page (RT-3)', () => {
     for (const reason of ['transport close', 'transport error', 'ping timeout']) {
       expect(afterClose(reason)).toBe('wait');
     }
+  });
+
+  it('[RT-3] after a sign-out, the refusal of an attempt already on its way ends nothing', () => {
+    // Signing out right after a page loads can catch the connection mid-handshake: it then goes
+    // out with no token and is refused, which must not replace "You've signed out".
+    expect(endsSession('end-session', false)).toBe(false);
+    expect(endsSession('end-session', true)).toBe(true);
+    expect(endsSession('wait', true)).toBe(false);
+    expect(endsSession('retry-later', true)).toBe(false);
   });
 
   it("[RT-3] the page's policy lets it open the live connection to the API: wss for https, ws for http", () => {

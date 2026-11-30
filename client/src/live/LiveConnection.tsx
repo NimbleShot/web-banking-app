@@ -4,7 +4,7 @@ import { API_URL, type Failure } from '../api/client';
 import { readToken } from '../auth/session';
 import { useSessionEnd } from '../auth/useSessionEnd';
 import { arrive, lookAt, NO_ARRIVALS } from './arrivals';
-import { afterClose, afterRefusal } from './ending';
+import { afterClose, afterRefusal, endsSession } from './ending';
 import { type LiveListener, LiveContext, type ServerToClientEvents } from './live';
 
 /** How long the page waits before trying again after a refusal the client won't retry. */
@@ -43,6 +43,7 @@ export function LiveConnection({ children }: { children: ReactNode }) {
       auth: (send) => send({ token: readToken() ?? '' }),
     });
     let retry: number | undefined;
+    const holdsToken = () => readToken() !== null;
     const tell = (call: (listener: LiveListener) => void) => listeners.current.forEach(call);
 
     socket.on('connect', () => {
@@ -59,12 +60,12 @@ export function LiveConnection({ children }: { children: ReactNode }) {
     socket.on('connect_error', (error) => {
       setConnected(false);
       const next = afterRefusal(error.message, socket.active);
-      if (next === 'end-session') endSession.current();
+      if (endsSession(next, holdsToken())) endSession.current();
       else if (next === 'retry-later') retry = window.setTimeout(() => socket.connect(), RETRY_MS);
     });
     socket.on('disconnect', (reason) => {
       setConnected(false);
-      if (afterClose(reason) === 'end-session') endSession.current();
+      if (endsSession(afterClose(reason), holdsToken())) endSession.current();
     });
 
     return () => {

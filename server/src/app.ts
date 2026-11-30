@@ -19,7 +19,7 @@ import type { TransactionRepository } from './repositories/transactions';
 import type { UserRepository } from './repositories/users';
 import { createRoutes } from './routes';
 import { createAuthenticationService } from './services/authentication';
-import { createTokenService } from './services/tokens';
+import { createTokenService, type TokenService } from './services/tokens';
 
 export type Repositories = {
   users: UserRepository;
@@ -36,6 +36,8 @@ export type AppDeps = {
   repositories: Repositories;
   /** Announces received transfers to open pages (docs/decisions/0018); none by default. */
   notifier?: Notifier;
+  /** The one token service, when the caller shares it (server.ts, with the live connection). */
+  tokens?: TokenService;
   /** Tests only: validate every response against the contract and report the ones that break it. */
   onResponseViolation?: (violation: ResponseViolation) => void;
 };
@@ -45,8 +47,9 @@ export type AppDeps = {
  * behind the same pipeline.
  */
 export function createApp(deps: AppDeps, routes?: Router): Express {
-  // One token service signs (routes) and verifies (the token check).
-  const tokens = createTokenService({ secret: deps.config.jwtSecret, clock: deps.clock });
+  // One token service signs (routes) and verifies (the token check and the live connection's).
+  const tokens =
+    deps.tokens ?? createTokenService({ secret: deps.config.jwtSecret, clock: deps.clock });
   const app = express();
   app.disable('x-powered-by');
   // How many proxies sit in front: the client address (SEC-2) comes from X-Forwarded-For only then.

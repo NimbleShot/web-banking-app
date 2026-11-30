@@ -20,3 +20,12 @@ export function afterRefusal(message: string, retrying: boolean): LiveNext {
 export function afterClose(reason: string): LiveNext {
   return reason === 'io server disconnect' ? 'end-session' : 'wait';
 }
+
+/**
+ * Whether `next` ends the session the page holds. After a sign-out it holds none: an attempt
+ * already on its way went out without a token and was refused for that, which must not replace
+ * the sign-out's notice with the session-ended one.
+ */
+export function endsSession(next: LiveNext, holdsToken: boolean): boolean {
+  return next === 'end-session' && holdsToken;
+}

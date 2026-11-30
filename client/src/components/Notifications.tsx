@@ -77,7 +77,7 @@ export function Notifications() {
         type="button"
         className="button-ghost bell"
         aria-expanded={open}
-        aria-controls={panelId}
+        aria-controls={open ? panelId : undefined}
         aria-label={count > 0 ? `Money received, ${count} new` : 'Money received'}
         onClick={toggle}
       >

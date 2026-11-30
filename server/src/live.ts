@@ -10,7 +10,7 @@ import type { Clock } from './clock';
 import type { AppConfig } from './config';
 import type { UserRepository } from './repositories/users';
 import { createAuthenticationService } from './services/authentication';
-import { createTokenService } from './services/tokens';
+import type { TokenService } from './services/tokens';
 
 type Transaction = components['schemas']['Transaction'];
 
@@ -39,6 +39,8 @@ export type LiveDeps = {
   config: AppConfig;
   clock: Clock;
   logger: Logger;
+  /** The app's one token service, so a handshake and a request check a token alike. */
+  tokens: TokenService;
   users: UserRepository;
 };
 
@@ -54,10 +56,7 @@ const roomOf = (userId: string) => `user:${userId}`;
 
 export function createLive(deps: LiveDeps): Live {
   // The same check as a request's bearer token: valid by the clock, and its user still exists.
-  const auth = createAuthenticationService({
-    tokens: createTokenService({ secret: deps.config.jwtSecret, clock: deps.clock }),
-    users: deps.users,
-  });
+  const auth = createAuthenticationService({ tokens: deps.tokens, users: deps.users });
   const io = new Server<
     Record<string, never>,
     ServerToClientEvents,

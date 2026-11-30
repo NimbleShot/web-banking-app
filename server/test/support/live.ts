@@ -27,6 +27,7 @@ export async function startLiveApp(options: TestAppOptions = {}) {
     config: h.deps.config,
     clock: h.clock,
     logger: h.deps.logger,
+    tokens: h.tokens,
     users: h.users,
   });
   relay.to = live.notifier;

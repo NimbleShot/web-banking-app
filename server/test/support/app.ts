@@ -11,6 +11,7 @@ import { InMemoryPasswordResetRepository } from '../../src/repositories/password
 import { InMemoryPendingSignUpRepository } from '../../src/repositories/pending-sign-ups';
 import { InMemoryTransactionRepository } from '../../src/repositories/transactions';
 import { InMemoryUserRepository } from '../../src/repositories/users';
+import { createTokenService } from '../../src/services/tokens';
 import { ManualClock } from './clock';
 
 const violations: ResponseViolation[] = [];
@@ -67,12 +68,16 @@ export function buildTestHarness({
   const pendingSignUps = new InMemoryPendingSignUpRepository();
   const passwordResets = new InMemoryPasswordResetRepository();
   const transactions = new InMemoryTransactionRepository(users);
+  const appConfig = testConfig(config);
+  // Built here, as server.ts does, so the live connection can share it (test/support/live.ts).
+  const tokens = createTokenService({ secret: appConfig.jwtSecret, clock });
   const deps: AppDeps = {
-    config: testConfig(config),
+    config: appConfig,
     logger,
     clock,
     mailer: outbox,
     repositories: { users, pendingSignUps, passwordResets, transactions },
+    tokens,
     ...(notifier && { notifier }),
     onResponseViolation: (violation) => violations.push(violation),
   };
@@ -80,6 +85,7 @@ export function buildTestHarness({
     app: createApp(deps, routes),
     deps,
     clock,
+    tokens,
     outbox,
     users,
     pendingSignUps,

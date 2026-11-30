@@ -6,6 +6,7 @@ import { createLive } from './live';
 import { createLogger } from './logger';
 import { createMailer } from './mail/create-mailer';
 import { StorageError } from './repositories/mongo/models';
+import { createTokenService } from './services/tokens';
 import { openStorage } from './storage';
 
 async function main(): Promise<void> {
@@ -14,11 +15,14 @@ async function main(): Promise<void> {
   // The refusals come before any connection: the mailer's (SEC-5.d), then the storage's.
   const mailer = createMailer(config);
   const storage = await openStorage(config);
-  // Live notifications share the API's port (docs/decisions/0018).
+  // One token service for the routes and the live connection, which shares the API's port
+  // (docs/decisions/0018).
+  const tokens = createTokenService({ secret: config.jwtSecret, clock: systemClock });
   const live = createLive({
     config,
     logger,
     clock: systemClock,
+    tokens,
     users: storage.repositories.users,
   });
   let app: ReturnType<typeof createApp>;
@@ -29,6 +33,7 @@ async function main(): Promise<void> {
       clock: systemClock,
       mailer,
       repositories: storage.repositories,
+      tokens,
       notifier: live.notifier,
     });
   } catch (error) {
