@@ -7,8 +7,13 @@ import { type ChatTurn, type Replier, ReplyUnavailableError } from './chat';
 
 export type ModelSettings = { apiUrl: string; model: string; apiKey: string };
 
-/** How long the service may take to start answering. */
+/** How long the service may take to start answering (the package stops counting at its headers). */
 export const MODEL_TIMEOUT_MS = 20_000;
+/**
+ * How long the service may then go quiet: before the reply's first piece and between pieces. A
+ * service that stalls mid-reply would otherwise keep the request, and the page, waiting forever.
+ */
+export const MODEL_IDLE_MS = 20_000;
 /**
  * The most tokens one reply may use. Models that think before answering count their thinking
  * here too, so it is well above what a short answer needs.
@@ -48,6 +53,14 @@ export function modelMessages(conversation: readonly ChatTurn[]): ChatCompletion
   ];
 }
 
+/** The service went quiet for longer than the idle window. */
+class ReplyStalledError extends Error {
+  constructor() {
+    super('The model service went quiet');
+    this.name = 'ReplyStalledError';
+  }
+}
+
 /** What a log line may say about a failed call: its status and kind, never its message or body. */
 function failureOf(error: unknown): { status: number | undefined; kind: string } {
   if (error instanceof OpenAI.APIError) {
@@ -57,14 +70,19 @@ function failureOf(error: unknown): { status: number | undefined; kind: string }
 }
 
 /**
- * Streams the model's reply in pieces of text, skipping empty ones. A failed call is logged with
- * its status and kind only (an error's message can carry the request or the key) and thrown as a
- * ReplyUnavailableError; one the client caused by leaving is not a failure and ends quietly.
- * There are no retries: a failed question costs nothing and the page says to try again.
+ * Streams the model's reply in pieces of text, skipping empty ones. A failed call, or a service
+ * quiet for `idleMs` before or between pieces, is logged with its status and kind only (an error's
+ * message can carry the request or the key) and thrown as a ReplyUnavailableError; the call is
+ * aborted. One the client caused by leaving is not a failure and ends quietly. There are no
+ * retries: a failed question costs nothing and the page says to try again.
  */
 export function createModelReplier(
   settings: ModelSettings,
-  { logger, fetch }: { logger: Logger; fetch?: typeof globalThis.fetch },
+  {
+    logger,
+    fetch,
+    idleMs = MODEL_IDLE_MS,
+  }: { logger: Logger; fetch?: typeof globalThis.fetch; idleMs?: number },
 ): Replier {
   // Every setting is passed, so nothing is read from the package's own environment variables.
   const client = new OpenAI({
@@ -78,6 +96,29 @@ export function createModelReplier(
   });
   return {
     async *reply(conversation, signal) {
+      // Aborts the call when the client leaves or the service stalls.
+      const stalled = new AbortController();
+      /**
+       * The next chunk, or a ReplyStalledError after `idleMs` of quiet. The timer runs only while
+       * waiting, so a reply abandoned between pieces leaves none behind.
+       */
+      const nextWithin = <T>(next: Promise<T>): Promise<T> =>
+        new Promise<T>((resolve, reject) => {
+          const timer = setTimeout(() => {
+            stalled.abort();
+            reject(new ReplyStalledError());
+          }, idleMs);
+          next.then(
+            (value) => {
+              clearTimeout(timer);
+              resolve(value);
+            },
+            (error: unknown) => {
+              clearTimeout(timer);
+              reject(error);
+            },
+          );
+        });
       try {
         const stream = await client.chat.completions.create(
           {
@@ -86,13 +127,19 @@ export function createModelReplier(
             stream: true,
             max_completion_tokens: MODEL_MAX_TOKENS,
           },
-          { signal },
+          { signal: AbortSignal.any([signal, stalled.signal]) },
         );
-        for await (const chunk of stream) {
-          const text = chunk.choices[0]?.delta.content;
+        const chunks = stream[Symbol.asyncIterator]();
+        for (;;) {
+          const chunk = await nextWithin(chunks.next());
+          if (chunk.done) break;
+          // Some services end with a chunk that has no delta.
+          const text = chunk.value.choices[0]?.delta?.content;
           if (text) yield text;
         }
       } catch (error) {
+        // Only the client's leaving ends quietly; a stall is a failure like any other.
+
         if (signal.aborted) return;
         logger.warn(failureOf(error), 'chat model call failed');
         throw new ReplyUnavailableError();

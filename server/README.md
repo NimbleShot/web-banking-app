@@ -116,7 +116,10 @@ the typed `problem()` helper.
 
 Handlers answer with `res.json` or `sendProblem`. An answer with no content (resendOtp's and
 requestPasswordReset's 202, resetPassword's 204) is `res.status(n).end()` with no body, which
-the check accepts only for a status the operation declares without content.
+the check accepts only for a status the operation declares without content. The one stream,
+sendChatMessage's 200, is written with `startEventStream` and `writeEvent`
+([`src/http/event-stream.ts`](src/http/event-stream.ts)); the check accepts an event stream only
+for a status the operation declares as `text/event-stream`.
 
 ## The Postman flow
 

@@ -27,18 +27,30 @@ const chunk = (content: string) =>
     choices: [{ index: 0, delta: { content }, finish_reason: null }],
   })}\n\n`;
 
+/** A last chunk with no delta, as some services send. */
+const lastChunk = `data: ${JSON.stringify({
+  id: 'c1',
+  object: 'chat.completion.chunk',
+  created: 1,
+  model: SETTINGS.model,
+  choices: [{ index: 0, finish_reason: 'stop' }],
+})}\n\n`;
+
 /**
- * A 200 event stream of these pieces; with `failAfter`, the connection breaks once they have been
- * read (an error raised sooner would drop the pieces still queued).
+ * A 200 event stream of these pieces, then the end: closed, a broken connection (raised only once
+ * the pieces have been read, or the queued ones would be dropped), or silence with the connection
+ * left open.
  */
-function streamed(pieces: string[], { failAfter = false } = {}): Response {
+function streamed(pieces: string[], { then = 'close' }: { then?: 'close' | 'fail' | 'hang' } = {}) {
   const queue = [...pieces];
   const body = new ReadableStream<Uint8Array>({
     pull(controller) {
       const piece = queue.shift();
       if (piece !== undefined) controller.enqueue(new TextEncoder().encode(piece));
-      else if (failAfter) controller.error(new Error('connection reset'));
+      else if (then === 'fail') controller.error(new Error('connection reset'));
+      else if (then === 'hang') return new Promise<void>(() => undefined);
       else controller.close();
+      return undefined;
     },
   });
   return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
@@ -54,6 +66,9 @@ function fakeService(answer: () => Response) {
   return { fetch, calls };
 }
 
+/** How long the fake service may go quiet in these tests (the server's own is 20 s). */
+const IDLE_MS = 50;
+
 /** A signed-in app whose chat replies through the fake service, with every log line kept. */
 async function modelApp(answer: () => Response) {
   const lines: string[] = [];
@@ -61,7 +76,7 @@ async function modelApp(answer: () => Response) {
   const service = fakeService(answer);
   const h = buildTestHarness({
     logger,
-    replier: createModelReplier(SETTINGS, { logger, fetch: service.fetch }),
+    replier: createModelReplier(SETTINGS, { logger, fetch: service.fetch, idleMs: IDLE_MS }),
   });
   const { token } = await storedUserWithToken(h);
   const ask = (body: Record<string, unknown>) =>
@@ -79,7 +94,14 @@ function eventsOf(res: request.Response): ChatEvent[] {
 describe('[CB-2] sendChatMessage with a model service', () => {
   it("[CB-2] sends the instructions and the conversation from its first question, and streams the model's words back", async () => {
     const { ask, calls } = await modelApp(() =>
-      streamed([chunk(''), chunk('Yes, '), chunk(''), chunk('at once.'), 'data: [DONE]\n\n']),
+      streamed([
+        chunk(''),
+        chunk('Yes, '),
+        chunk(''),
+        chunk('at once.'),
+        lastChunk,
+        'data: [DONE]\n\n',
+      ]),
     );
 
     const res = await ask({
@@ -112,7 +134,7 @@ describe('[CB-2] sendChatMessage with a model service', () => {
     ]);
   });
 
-  it('[CB-2] answers 503 when the service fails or writes nothing before the first word; no log line shows the key or the question', async () => {
+  it('[CB-2] answers 503 when the service fails, writes nothing or goes quiet before the first word; no log line shows the key or the question', async () => {
     // An error answer that echoes what it was sent, as some services do.
     const echoing = await modelApp(() =>
       Response.json(
@@ -124,8 +146,9 @@ describe('[CB-2] sendChatMessage with a model service', () => {
     const unreachable = await modelApp(() => {
       throw new TypeError(`fetch failed for ${KEY}`);
     });
+    const quiet = await modelApp(() => streamed([chunk('')], { then: 'hang' }));
 
-    for (const { ask, lines } of [echoing, silent, unreachable]) {
+    for (const { ask, lines } of [echoing, silent, unreachable, quiet]) {
       const res = await ask({ message: QUESTION });
 
       expect(res.status).toBe(503);
@@ -143,18 +166,23 @@ describe('[CB-2] sendChatMessage with a model service', () => {
     expect(warning).toContainEqual(
       expect.objectContaining({ msg: 'chat model call failed', status: 500 }),
     );
+    expect(quiet.lines.map((line) => JSON.parse(line) as Record<string, unknown>)).toContainEqual(
+      expect.objectContaining({ msg: 'chat model call failed', kind: 'ReplyStalledError' }),
+    );
   });
 
-  it('[CB-2] a failure after the first words ends the stream with an error event', async () => {
-    const { ask } = await modelApp(() => streamed([chunk('We never ')], { failAfter: true }));
+  it('[CB-2] a failure or a stall after the first words ends the stream with an error event', async () => {
+    for (const then of ['fail', 'hang'] as const) {
+      const { ask } = await modelApp(() => streamed([chunk('We never ')], { then }));
 
-    const res = await ask({ message: QUESTION });
+      const res = await ask({ message: QUESTION });
 
-    expect(res.status).toBe(200);
-    expect(eventsOf(res)).toEqual([
-      { type: 'delta', text: 'We never ' },
-      { type: 'error', code: 'CHAT_UNAVAILABLE' },
-    ]);
+      expect(res.status).toBe(200);
+      expect(eventsOf(res)).toEqual([
+        { type: 'delta', text: 'We never ' },
+        { type: 'error', code: 'CHAT_UNAVAILABLE' },
+      ]);
+    }
   });
 
   it('[CB-2] CHAT_REPLIER=llm without its address, model or key stops the start; with them it builds the model replier, and logs hide the key', () => {
@@ -193,8 +221,15 @@ describe('[CB-2] sendChatMessage with a model service', () => {
     expect(problemsOf(env({ ...complete, CHAT_REPLIER: 'gpt' }))).toEqual([
       'CHAT_REPLIER must be one of canned, llm',
     ]);
-    for (const problem of problemsOf(env({ ...complete, LLM_API_URL: 'not a url' }))) {
-      expect(problem).not.toContain(KEY);
+    // A key in the address's query or credentials is refused without being shown.
+    for (const address of [
+      `https://models.example.com/v1?api-key=${KEY}`,
+      `https://user:${KEY}@models.example.com/v1`,
+      'not a url',
+    ]) {
+      const problems = problemsOf(env({ ...complete, LLM_API_URL: address }));
+      expect(problems).toEqual([expect.stringContaining('LLM_API_URL must be an http(s) address')]);
+      expect(problems.join('')).not.toContain(KEY);
     }
 
     const lines: string[] = [];

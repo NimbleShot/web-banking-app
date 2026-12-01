@@ -26,17 +26,20 @@ export class ReplyUnavailableError extends Error {
 
 type Topic = { keywords: RegExp; answer: string };
 
-/** Tried in order; the first whose keywords appear in the question answers it. */
+/**
+ * Tried in order; the first whose keywords appear in the question answers it. The passcode comes
+ * before the password, so "I forgot my passcode" gets the passcode's answer.
+ */
 export const CANNED_TOPICS: readonly Topic[] = [
-  {
-    keywords: /\b(password|forgot|forgotten|reset)\b/,
-    answer:
-      'On the sign-in screen, choose "Forgot password?" and enter your email. If it has an account, we email you a 6-digit code: enter it with your new password, then sign in.',
-  },
   {
     keywords: /\b(passcode|code|otp|verify|verification|email didn'?t)\b/,
     answer:
       "After you sign up we email you a 6-digit passcode. It works for 10 minutes and for 5 tries. If it didn't arrive, check your spam folder, then ask for a new one: you can after a minute, up to 5 times an hour.",
+  },
+  {
+    keywords: /\b(password|forgot|forgotten|reset)\b/,
+    answer:
+      'On the sign-in screen, choose "Forgot password?" and enter your email. If it has an account, we email you a 6-digit code: enter it with your new password, then sign in.',
   },
   {
     keywords: /\b(balance|transactions?|history|statement|how much)\b/,

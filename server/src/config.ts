@@ -128,7 +128,8 @@ function llmApiUrlProblem(value: string, nodeEnv: string): string | undefined {
     url.username !== '' ||
     url.password !== ''
   ) {
-    return `LLM_API_URL must be an http(s) address with no query, such as https://api.example.com/v1 (got "${value}")`;
+    // The value isn't shown: a query or credentials in it can hold a key.
+    return 'LLM_API_URL must be an http(s) address with no query, fragment or credentials, such as https://api.example.com/v1';
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (nodeEnv === 'production' && url.protocol !== 'https:' && !loopback) {

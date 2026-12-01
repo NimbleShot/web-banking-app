@@ -12,6 +12,7 @@ export function ChatPanel() {
   const chat = useChat();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
+  const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLOListElement>(null);
@@ -20,12 +21,14 @@ export function ChatPanel() {
   const boxId = useId();
   const entries = chat?.entries;
 
-  // Escape closes the panel and gives the focus back to its button.
+  // Escape closes the panel and gives the focus back to its button, when the focus is in the
+  // chat: an Escape meant for the bell's list leaves the chat as it is.
   useEffect(() => {
     if (!open) return;
     box.current?.focus();
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (!(event.target instanceof Node) || !root.current?.contains(event.target)) return;
       setOpen(false);
       toggle.current?.focus();
     };
@@ -57,7 +60,7 @@ export function ChatPanel() {
   }
 
   return (
-    <div className="chat">
+    <div ref={root} className="chat">
       {open && (
         <div id={panelId} className="chat-panel">
           <GlassCard className="chat-card" labelledBy={titleId}>

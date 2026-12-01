@@ -30,6 +30,13 @@ describe('help chat', () => {
         .and('contain.text', 'Open "Send money" from the dashboard');
       cy.get('.chat-input').should('have.value', '');
 
+      // An Escape meant for the bell's list closes only the list.
+      cy.get('.bell').click();
+      cy.get('.notifications-panel').should('be.visible');
+      cy.get('.bell').trigger('keydown', { key: 'Escape', bubbles: true });
+      cy.get('.notifications-panel').should('not.exist');
+      cy.get('.chat-panel').should('be.visible');
+
       // Escape closes the panel; the conversation belongs to the visit, not the screen.
       cy.get('.chat-input').type('{esc}');
       cy.get('.chat-panel').should('not.exist');
