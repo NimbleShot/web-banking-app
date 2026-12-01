@@ -19,6 +19,7 @@ import type { TransactionRepository } from './repositories/transactions';
 import type { UserRepository } from './repositories/users';
 import { createRoutes } from './routes';
 import { createAuthenticationService } from './services/authentication';
+import { cannedReplier, type Replier } from './services/chat';
 import { createTokenService, type TokenService } from './services/tokens';
 
 export type Repositories = {
@@ -36,6 +37,8 @@ export type AppDeps = {
   repositories: Repositories;
   /** Announces received transfers to open pages (docs/decisions/0018); none by default. */
   notifier?: Notifier;
+  /** Writes the help chat's replies (docs/decisions/0019); the fixed answers by default. */
+  replier?: Replier;
   /** The one token service, when the caller shares it (server.ts, with the live connection). */
   tokens?: TokenService;
   /** Tests only: validate every response against the contract and report the ones that break it. */
@@ -73,7 +76,8 @@ export function createApp(deps: AppDeps, routes?: Router): Express {
   }
   app.use(contractMiddleware({ bearerAuth, onResponseViolation: deps.onResponseViolation }));
   const notifier = deps.notifier ?? { transferReceived: () => undefined };
-  app.use(routes ?? createRoutes({ ...deps, tokens, notifier }));
+  const replier = deps.replier ?? cannedReplier;
+  app.use(routes ?? createRoutes({ ...deps, tokens, notifier, replier }));
   app.use(notFound);
   app.use(errorHandler);
   return app;

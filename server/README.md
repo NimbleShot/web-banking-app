@@ -85,7 +85,12 @@ port, so tests call the app directly.
 4. The operation's route. Six routes first pass a per-client-address rate limit
    ([`src/http/rate-limits.ts`](src/http/rate-limits.ts), SEC-2): login, verifyOtp and resetPassword
    share one limit of 10 failed attempts per 15 minutes; signUp, resendOtp and requestPasswordReset
-   share one of 20 requests per hour. Both are sliding windows on the server's clock. Over a limit the answer is `429 RATE_LIMITED` with `Retry-After`.
+   share one of 20 requests per hour. sendChatMessage passes a per-account limit of 30 messages
+   per hour, keyed by the token's user (docs/decisions/0019). All three are sliding windows on
+   the server's clock. Over a limit the answer is `429 RATE_LIMITED` with `Retry-After`.
+   sendChatMessage answers a stream of server-sent events, not JSON
+   ([`src/http/event-stream.ts`](src/http/event-stream.ts)); its reply comes from a `Replier`
+   ([`src/services/chat.ts`](src/services/chat.ts)), the fixed answers by default.
 5. [`src/http/errors.ts`](src/http/errors.ts) turns every error into an
    `application/problem+json` answer whose `code` comes from the contract's `ErrorCode` catalogue.
    An unexpected error answers `500 INTERNAL_ERROR` with no message or stack trace; the error is

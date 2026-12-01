@@ -16,6 +16,8 @@ import { sendAfterAnswer } from './mail/after-answer';
 import { createSignUpService } from './services/sign-up';
 import { type SendOutcome, type Transaction, createTransferService } from './services/transfers';
 import type { Notifier } from './live';
+import { startEventStream, writeEvent } from './http/event-stream';
+import type { ChatTurn, Replier } from './services/chat';
 
 type Schemas = components['schemas'];
 
@@ -45,6 +47,8 @@ export type RouteDeps = Pick<AppDeps, 'config' | 'clock' | 'logger' | 'mailer' |
   /** The app's one token service, shared with the token check. */
   tokens: TokenService;
   notifier: Notifier;
+  /** Writes the help chat's replies (docs/decisions/0019). */
+  replier: Replier;
 };
 
 /**
@@ -216,6 +220,24 @@ export function createRoutes(deps: RouteDeps): Router {
     } catch (error) {
       req.log.error({ err: error }, 'live announcement failed');
     }
+  });
+
+  // CB-1: the signed-in user's question and the visit's earlier messages (the contract has checked
+  // the roles and lengths), answered as a stream of events. Limited per account
+  // (docs/decisions/0019); neither the question nor the reply is logged. A client that hangs up
+  // stops the replier.
+  router.post('/api/v1/chat', limits.chat, async (req, res) => {
+    const { message, history } = req.body as Schemas['ChatRequest'];
+    const conversation: ChatTurn[] = [...history, { role: 'user', content: message }];
+    const gone = new AbortController();
+    res.on('close', () => gone.abort());
+    startEventStream(res);
+    for await (const text of deps.replier.reply(conversation, gone.signal)) {
+      if (gone.signal.aborted) return;
+      writeEvent(res, { type: 'delta', text });
+    }
+    writeEvent(res, { type: 'done' });
+    res.end();
   });
 
   return router;

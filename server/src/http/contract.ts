@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import * as OpenApiValidator from 'express-openapi-validator';
 import type { BearerAuthHandler } from './auth';
+import { EVENT_STREAM } from './event-stream';
 
 /** The most UTF-8 bytes a password may have; the contract's maxLength counts characters. */
 export const MAX_PASSWORD_BYTES = 72;
@@ -38,12 +39,27 @@ function declaresNoContent(operation: MatchedOperation, status: number): boolean
   return !('$ref' in response) && !('content' in response);
 }
 
+/** The contract declares `status` for this operation as a `text/event-stream`, e.g. the chat's 200. */
+function declaresEventStream(operation: MatchedOperation, status: number): boolean {
+  const response = operation.schema.responses?.[String(status)];
+  if (typeof response !== 'object' || response === null || !('content' in response)) return false;
+  const { content } = response as { content?: Record<string, unknown> };
+  return content !== undefined && EVENT_STREAM in content;
+}
+
+/** The answer was started as an event stream (startEventStream). */
+function isEventStream(res: Response): boolean {
+  const type = res.getHeader('Content-Type');
+  return typeof type === 'string' && type.split(';')[0]?.trim() === EVENT_STREAM;
+}
+
 /**
  * Tests only. The library checks a response only when it is sent with `res.json`, and never
  * checks a 5xx. Every answer with a body is JSON, so one sent any other way (`res.send`,
- * `res.end` with a body, `sendStatus`) is reported instead of passing unchecked. The one
- * exception is `res.status(n).end()` with no body, for a status the contract declares with no
- * content.
+ * `res.end` with a body, `sendStatus`) is reported instead of passing unchecked. Two exceptions:
+ * `res.status(n).end()` with no body, for a status the contract declares with no content; and an
+ * event stream, for a status the contract declares as one. Its events can't be checked by the
+ * library (docs/decisions/0019); the chat's tests parse and compare them.
  */
 function jsonOnlyGuard(report: (violation: ResponseViolation) => void): RequestHandler {
   return function jsonOnlyGuard(req, res, next) {
@@ -59,7 +75,8 @@ function jsonOnlyGuard(report: (violation: ResponseViolation) => void): RequestH
     const end = res.end as (...args: unknown[]) => Response;
     res.end = function (this: Response, ...args: unknown[]) {
       const noBody = args[0] === undefined || typeof args[0] === 'function';
-      if (!sentAsJson && !(noBody && declaresNoContent(operation, res.statusCode))) {
+      const streamed = isEventStream(res) && declaresEventStream(operation, res.statusCode);
+      if (!sentAsJson && !streamed && !(noBody && declaresNoContent(operation, res.statusCode))) {
         report({
           method: req.method,
           path: req.originalUrl,

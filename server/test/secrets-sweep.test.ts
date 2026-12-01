@@ -11,7 +11,7 @@ import { CONTRACT_PATH } from '../src/http/contract';
 import { TEST_OUTBOX_PATH } from '../src/http/test-outbox';
 import { createLogger } from '../src/logger';
 import { buildTestHarness, takeResponseViolations, TEST_SECRETS } from './support/app';
-import { bearer, getMe, LOGIN, login, ME, TRANSACTIONS, TRANSFERS } from './support/auth';
+import { bearer, CHAT, getMe, LOGIN, login, ME, TRANSACTIONS, TRANSFERS } from './support/auth';
 import { FORGOT, hmacOf, requestReset, RESET, resetPassword } from './support/password-reset';
 import {
   findSecrets,
@@ -71,6 +71,7 @@ const OPERATIONS = {
   getMe: ['GET', ME],
   listTransactions: ['GET', TRANSACTIONS],
   createTransfer: ['POST', TRANSFERS],
+  sendChatMessage: ['POST', CHAT],
 } as const;
 
 /**
@@ -394,6 +395,14 @@ async function flowSteps(): Promise<Omit<FlowRun, 'console'>> {
   await step('listTransactions: Eli', 'listTransactions', 200, () => list(h, eliToken), {
     authorization: true,
   });
+  await step(
+    'sendChatMessage: Dana asks the chat',
+    'sendChatMessage',
+    200,
+    () =>
+      request(h.app).post(CHAT).set(bearer(danaToken)).send({ message: 'How do I send money?' }),
+    { authorization: true },
+  );
   expectFields(
     'login: a body that is not JSON, holding a password (400)',
     ['body'],
