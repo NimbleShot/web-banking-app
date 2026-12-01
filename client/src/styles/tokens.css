@@ -116,17 +116,6 @@
         rgb(139 92 246 / 0.15)
       )
       border-box;
-  /* A floating panel over the page's content (the help chat): the card's colours, nearly opaque,
-     so what is behind it stays out of the way even where the blur can't render. */
-  --overlay-fill:
-    linear-gradient(rgb(26 13 54 / 0.95), rgb(26 13 54 / 0.95)) padding-box,
-    linear-gradient(
-        140deg,
-        rgb(168 133 248 / 0.95),
-        rgb(56 189 248 / 0.7) 50%,
-        rgb(139 92 246 / 0.15)
-      )
-      border-box;
   --card-glow:
     inset 0 1px 0 rgb(255 255 255 / 0.06), 0 30px 90px -20px rgb(139 92 246 / 0.54),
     0 0 70px -10px rgb(56 189 248 / 0.24);

@@ -44,10 +44,6 @@
   /* Below the header (about 100px) and above the button (96px), on any screen height. */
   max-height: min(560px, calc(100dvh - 210px));
   padding: 22px 22px 18px;
-  background: var(--overlay-fill);
-  /* Nearly opaque, so the card's blur would barely show: skip its cost. */
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 .chat-log {
