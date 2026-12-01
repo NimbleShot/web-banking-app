@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useNavigate } from 'react-router';
+import { ChatProvider } from '../chat/ChatProvider';
+import { ChatPanel } from '../components/ChatPanel';
 import { LiveConnection } from '../live/LiveConnection';
 import { readToken } from './session';
 
-/** The layout route around every signed-in screen, with the visit's live connection. */
+/** The layout route around every signed-in screen, with the visit's live connection and help chat. */
 export function RequireSession() {
   const navigate = useNavigate();
 
@@ -19,7 +21,10 @@ export function RequireSession() {
 
   return readToken() ? (
     <LiveConnection>
-      <Outlet />
+      <ChatProvider>
+        <Outlet />
+        <ChatPanel />
+      </ChatProvider>
     </LiveConnection>
   ) : (
     <Navigate to="/login" replace />
