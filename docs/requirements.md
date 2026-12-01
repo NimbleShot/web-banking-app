@@ -129,6 +129,13 @@ browser can resend a request whose answer was lost.
 | RT-3 | The recipient's open dashboard updates without a refresh | The balance and the list update when money arrives, and the incoming amount counts into the balance (at once with reduced motion). A repeated announcement changes nothing. A reconnect reloads the dashboard. A refused or expired connection ends the session with the usual notice |
 | RT-4 | A notification icon lists the money received during the visit | On every signed-in screen the header shows how many transfers arrived and haven't been looked at. Pressing it opens a list of them (sender, amount, time) and clears the count. The list lasts for the visit: a reload or sign-out empties it |
 
+### Chatbot (phase 8)
+| ID | Requirement | Acceptance check |
+|----|-------------|------------------|
+| CB-1 | A signed-in user's chat message gets a streamed reply | The message and the visit's earlier messages get a reply streamed in pieces that ends with a done event. With no model service configured, the reply comes from fixed answers to known questions, and anything else gets a list of the topics covered. No token answers 401. An empty or too long message, too long a history, or a history role other than user and assistant answers 400. An account's 31st message in an hour answers 429 with `Retry-After` |
+| CB-2 | With a model service configured, replies come from a language model | The server sends its instructions (general banking and how to use this app, no account data, decline the rest) and the recent conversation to the configured OpenAI-compatible service, and streams the model's words back. A failure before the first word answers 503; after it, the stream ends with an error event. Neither the key nor any message text is logged. The model setting without the service's address, model name or key stops the server at start-up |
+| CB-3 | A chat panel on the signed-in screens | On the dashboard and the send-money screen a chat button opens a panel. A sent question shows its reply as it streams. The conversation lasts for the visit: a reload or sign-out empties it. The limit and an unavailable service show a message; an ended session signs out as everywhere else |
+
 ### Reserved prefixes (minted when their phase is specified)
 `DM` Mongo (phase 3) · `DP` deployment (6) · `UX` Figma and theme (4, 5) · `RT` realtime (7) ·
 `CB` chatbot (8) · `AI` assistant (9) · `DK` Docker (10) · `VC` video call (11) · `QA` tests
