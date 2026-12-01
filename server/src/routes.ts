@@ -17,7 +17,7 @@ import { createSignUpService } from './services/sign-up';
 import { type SendOutcome, type Transaction, createTransferService } from './services/transfers';
 import type { Notifier } from './live';
 import { startEventStream, writeEvent } from './http/event-stream';
-import type { ChatTurn, Replier } from './services/chat';
+import { type ChatTurn, type Replier, ReplyUnavailableError } from './services/chat';
 
 type Schemas = components['schemas'];
 
@@ -222,19 +222,52 @@ export function createRoutes(deps: RouteDeps): Router {
     }
   });
 
-  // CB-1: the signed-in user's question and the visit's earlier messages (the contract has checked
-  // the roles and lengths), answered as a stream of events. Limited per account
-  // (docs/decisions/0019); neither the question nor the reply is logged. A client that hangs up
-  // stops the replier.
+  // CB-1, CB-2: the signed-in user's question and the visit's earlier messages (the contract has
+  // checked the roles and lengths), answered as a stream of events. Limited per account
+  // (docs/decisions/0019); neither the question nor the reply is logged. The answer waits for the
+  // reply's first piece: a replier that fails before it, or writes nothing, answers 503; one that
+  // fails after it ends the stream with an error event. A client that hangs up stops the replier
+  // and gets nothing more.
   router.post('/api/v1/chat', limits.chat, async (req, res) => {
     const { message, history } = req.body as Schemas['ChatRequest'];
     const conversation: ChatTurn[] = [...history, { role: 'user', content: message }];
     const gone = new AbortController();
     res.on('close', () => gone.abort());
-    startEventStream(res);
-    for await (const text of deps.replier.reply(conversation, gone.signal)) {
+    const pieces = deps.replier.reply(conversation, gone.signal)[Symbol.asyncIterator]();
+    const unavailable = () => problem(503, 'CHAT_UNAVAILABLE', 'The chat is unavailable');
+
+    let piece: IteratorResult<string>;
+    try {
+      piece = await pieces.next();
+    } catch (error) {
       if (gone.signal.aborted) return;
-      writeEvent(res, { type: 'delta', text });
+      if (error instanceof ReplyUnavailableError) {
+        sendProblem(res, unavailable());
+        return;
+      }
+      throw error;
+    }
+    if (gone.signal.aborted) return;
+    if (piece.done) {
+      sendProblem(res, unavailable());
+      return;
+    }
+
+    startEventStream(res);
+    try {
+      while (!piece.done) {
+        writeEvent(res, { type: 'delta', text: piece.value });
+        piece = await pieces.next();
+        if (gone.signal.aborted) return;
+      }
+    } catch (error) {
+      if (gone.signal.aborted) return;
+      // The answer has started, so the error handler can't answer it: say so in the stream.
+      if (!(error instanceof ReplyUnavailableError))
+        req.log.error({ err: error }, 'chat reply failed');
+      writeEvent(res, { type: 'error', code: 'CHAT_UNAVAILABLE' });
+      res.end();
+      return;
     }
     writeEvent(res, { type: 'done' });
     res.end();

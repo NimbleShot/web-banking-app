@@ -13,6 +13,17 @@ export type Replier = {
   reply(conversation: readonly ChatTurn[], signal: AbortSignal): AsyncIterable<string>;
 };
 
+/**
+ * Thrown by a replier whose service failed (it answered an error, timed out or couldn't be
+ * reached). Before any text the route answers 503 CHAT_UNAVAILABLE; after some, an error event.
+ */
+export class ReplyUnavailableError extends Error {
+  constructor() {
+    super('The reply could not be written');
+    this.name = 'ReplyUnavailableError';
+  }
+}
+
 type Topic = { keywords: RegExp; answer: string };
 
 /** Tried in order; the first whose keywords appear in the question answers it. */

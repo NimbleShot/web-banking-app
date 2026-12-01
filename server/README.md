@@ -33,6 +33,10 @@ value and lists every problem. [`.env.example`](.env.example) lists them all.
 | `RESEND_API_KEY` | none; required with `MAILER=resend` | Resend's API key. Never logged |
 | `MAIL_FROM` | none; required with `MAILER=resend` | The sender, on a domain verified in Resend: `Bank <codes@mail.example.com>` |
 | `RESEND_API_URL` | `https://api.resend.com` | Resend's API origin; production takes https only, except a loopback address |
+| `CHAT_REPLIER` | `canned` | Who writes the help chat's replies: `canned` answers from a fixed table; `llm` asks a language model service over OpenAI's Chat Completions protocol (docs/decisions/0019) |
+| `LLM_API_URL` | none; required with `CHAT_REPLIER=llm` | The service's address, to which the protocol's paths are added; production takes https only, except a loopback address |
+| `LLM_MODEL` | none; required with `CHAT_REPLIER=llm` | The model's name at that service |
+| `LLM_API_KEY` | none; required with `CHAT_REPLIER=llm` | The service's API key. Never logged |
 | `MONGODB_URI` | none: in-memory storage; required in production | The MongoDB connection string. It needs a replica set (Atlas is one) for the transfer's transaction. Never logged: it can carry a password |
 | `JWT_SECRET` | none; required | Signs the access tokens; at least 32 bytes |
 | `PASSCODE_SECRET` | none; required | Keys the hashes of the emailed passcodes; at least 32 bytes |
