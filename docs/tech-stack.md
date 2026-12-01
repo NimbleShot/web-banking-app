@@ -47,6 +47,7 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `@types/cors` | dev | ^2.8 (2.8.19) | server | P02 | `cors` types |
 | `socket.io` | runtime | ^4.8 (4.8.4) | server | P07 | Live notifications on the API's port: the access token in the handshake, one room per user ([ADR-0018](decisions/0018-live-transfer-notifications.md), RT-1, RT-2) |
 | `socket.io-client` | dev | ^4.8 (4.8.4) | server | P07 | Connects to a real server in the live-connection tests, as the page does |
+| `openai` | runtime | ^7.65 (7.65.0) | server | P08 | The help chat's model replies over the Chat Completions protocol, streamed, with `CHAT_REPLIER=llm` ([ADR-0019](decisions/0019-chat-streamed-replies-from-a-replaceable-replier.md), CB-2). No dependencies of its own; its peers are optional. The key and address are always passed, so it never reads `OPENAI_*` variables |
 | `mongodb-memory-server` | dev | ^11.3 (11.3.0) | server | P03 | A throwaway MongoDB replica set for the Mongo tests and `test:api` (transactions need a replica set) |
 | `mongod` | system | 8.2.6 (`mongodb-memory-server`'s default) | — | P03 | Downloaded on first use (~120 MB) into `~/.cache/mongodb-binaries`, locally and on the CI runner |
 | `react` | runtime | ^19.3 (19.3.1) | client | P05 | The UI library |
@@ -150,7 +151,7 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 ### AI assistant
 | Piece | Choice | Version | Notes |
 |-------|--------|---------|-------|
-| LLM API | **OpenAI** (fixed) | `openai` 7.56 | Phase 8: the plain SDK, chat completion with a system prompt, streamed. Pick the cheapest current tool-calling model from OpenAI's models page when you build. Model names change too often to pin here |
+| LLM API | **The `openai` package** (fixed), against any service that speaks its Chat Completions protocol | `openai` 7.65 | Phase 8: Chat Completions, streamed, with the help chat's instructions as the system message ([ADR-0019](decisions/0019-chat-streamed-replies-from-a-replaceable-replier.md)). The service's address, the model and the key are settings (`LLM_API_URL`, `LLM_MODEL`, `LLM_API_KEY`), never code. Choose a current small, cheap model at the service; names change too often to pin here |
 | Agent framework | **LangGraph.js** (fixed) + **LangChain.js** | `@langchain/langgraph` 1.7, `langchain` 1.6, `@langchain/openai` 1.8 | Both are 1.x (stable since late 2025). Many tutorials still show pre-1.0 APIs such as `createReactAgent`. Today's shortcut is `createAgent` from `langchain`, which runs on LangGraph. Building the graph by hand (`StateGraph`) teaches more |
 | Memory | `@langchain/langgraph-checkpoint-mongodb` (`MongoDBSaver`) | 1.5 | Saves the conversation state in your own Mongo, keyed by `thread_id`. This is what the two LangGraph questions on the worksheet are about |
 | Observability | **Langfuse** (fixed) | `@langfuse/tracing` + `@langfuse/otel` + `@langfuse/langchain` 6.1 | The current SDK is built on OpenTelemetry. Register `LangfuseSpanProcessor` in a NodeSDK, then pass `CallbackHandler` to the graph. **The plain `langfuse` package is the legacy v3 SDK (3.39)**: don't install it. Langfuse Cloud has a free tier |

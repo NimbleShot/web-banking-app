@@ -10,6 +10,7 @@ export const LOGIN = '/api/v1/auth/login';
 export const ME = '/api/v1/me';
 export const TRANSACTIONS = '/api/v1/transactions';
 export const TRANSFERS = '/api/v1/transfers';
+export const CHAT = '/api/v1/chat';
 
 /** The contract's Unauthorized answer (components.responses.Unauthorized). */
 export const UNAUTHORIZED = {

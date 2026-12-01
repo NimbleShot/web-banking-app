@@ -9,6 +9,9 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 /** How passcodes are sent: kept in memory (tests and development), or emailed through Resend. */
 const MAILERS = ['outbox', 'resend'] as const;
 export type MailerKind = (typeof MAILERS)[number];
+/** Who writes the help chat's replies: the fixed answers, or a language model service (CB-2). */
+const CHAT_REPLIERS = ['canned', 'llm'] as const;
+export type ChatReplierKind = (typeof CHAT_REPLIERS)[number];
 
 /** The front end's origin outside production when CORS_ORIGIN is unset: the Vite dev server. */
 export const DEV_CORS_ORIGIN = 'http://localhost:5173';
@@ -36,6 +39,13 @@ export type AppConfig = {
   jwtSecret: string;
   /** Keys the passcode HMACs; at least 32 bytes. */
   passcodeSecret: string;
+  /** Who writes the help chat's replies; `canned` (the default) never calls a paid service. */
+  chatReplier: ChatReplierKind;
+  /**
+   * The model service's settings, set exactly when `chatReplier` is `llm` (docs/decisions/0019).
+   * The key is redacted in logs.
+   */
+  llm?: { apiUrl: string; model: string; apiKey: string };
   /** How many proxies sit in front of the server (Express's `trust proxy`); 0 (the default) trusts none. */
   trustProxy: number;
   /**
@@ -93,6 +103,37 @@ function resendApiUrlProblem(value: string, nodeEnv: string): string | undefined
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (nodeEnv === 'production' && url.protocol !== 'https:' && !loopback) {
     return 'RESEND_API_URL must use https in production';
+  }
+  return undefined;
+}
+
+/**
+ * LLM_API_URL is the address OpenAI's Chat Completions paths are added to, such as
+ * `https://api.example.com/v1`: http(s), a path allowed, no query, fragment or credentials.
+ * Production takes https only, except a loopback address (a local fake), so the key never
+ * crosses a network in the clear.
+ */
+function llmApiUrlProblem(value: string, nodeEnv: string): string | undefined {
+  let url: URL | undefined;
+  try {
+    url = new URL(value);
+  } catch {
+    url = undefined;
+  }
+  if (
+    !url ||
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.search !== '' ||
+    url.hash !== '' ||
+    url.username !== '' ||
+    url.password !== ''
+  ) {
+    // The value isn't shown: a query or credentials in it can hold a key.
+    return 'LLM_API_URL must be an http(s) address with no query, fragment or credentials, such as https://api.example.com/v1';
+  }
+  const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if (nodeEnv === 'production' && url.protocol !== 'https:' && !loopback) {
+    return 'LLM_API_URL must use https in production';
   }
   return undefined;
 }
@@ -180,6 +221,34 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       resend = { apiKey, from, apiUrl };
   }
 
+  // The model service's settings are read only for CHAT_REPLIER=llm; the messages never show the key.
+  const chatReplier = read('CHAT_REPLIER') ?? 'canned';
+  if (!oneOf(chatReplier, CHAT_REPLIERS)) {
+    problems.push(`CHAT_REPLIER must be one of ${CHAT_REPLIERS.join(', ')}`);
+  }
+  let llm: AppConfig['llm'];
+  if (chatReplier === 'llm') {
+    const apiUrl = read('LLM_API_URL');
+    const model = read('LLM_MODEL');
+    const apiKey = read('LLM_API_KEY');
+    const urlProblem =
+      apiUrl === undefined
+        ? "LLM_API_URL must be set when CHAT_REPLIER=llm (the model service's address, such as https://api.example.com/v1)"
+        : llmApiUrlProblem(apiUrl, nodeEnv);
+    if (urlProblem) problems.push(urlProblem);
+    if (model === undefined) {
+      problems.push(
+        "LLM_MODEL must be set when CHAT_REPLIER=llm (the model's name at that service)",
+      );
+    }
+    if (apiKey === undefined) {
+      problems.push('LLM_API_KEY must be set when CHAT_REPLIER=llm (an API key for that service)');
+    }
+    if (apiUrl !== undefined && !urlProblem && model !== undefined && apiKey !== undefined) {
+      llm = { apiUrl, model, apiKey };
+    }
+  }
+
   const rawTrustProxy = read('TRUST_PROXY');
   let trustProxy = 0;
   if (rawTrustProxy !== undefined) {
@@ -208,6 +277,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     corsOrigin,
     mailer: mailer as MailerKind,
     ...(resend && { resend }),
+    chatReplier: chatReplier as ChatReplierKind,
+    ...(llm && { llm }),
     jwtSecret,
     passcodeSecret,
     trustProxy,

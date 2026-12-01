@@ -11,6 +11,7 @@ import {
 } from 'express-rate-limit';
 import type { Logger } from 'pino';
 import type { Clock } from '../clock';
+import { authenticatedUserId } from './auth';
 import { problem, sendProblem } from './problem';
 
 /** Failed credential checks (login, verifyOtp, resetPassword) allowed per window. */
@@ -19,6 +20,9 @@ export const CREDENTIAL_WINDOW_MS = 15 * 60 * 1000;
 /** Requests that send email (signUp, resendOtp, requestPasswordReset) allowed per window. */
 export const EMAIL_REQUEST_LIMIT = 20;
 export const EMAIL_WINDOW_MS = 60 * 60 * 1000;
+/** Chat messages each account may send per window (CB-1, docs/decisions/0019). */
+export const CHAT_MESSAGE_LIMIT = 30;
+export const CHAT_WINDOW_MS = 60 * 60 * 1000;
 
 /**
  * A sliding window kept in memory, read from the app's clock: per client, the times of the hits
@@ -92,6 +96,11 @@ export type RateLimiters = {
    * (SEC-6), except the 429s it answers itself.
    */
   email: RequestHandler;
+  /**
+   * Counts every chat message of an account, keyed by the token's user, not the address
+   * (docs/decisions/0019), except the 429s it answers itself. Mounted after the token check.
+   */
+  chat: RequestHandler;
 };
 
 /**
@@ -111,9 +120,10 @@ function tooManyRequests(clock: Clock, store: Store, { giveBack = false } = {}) 
 }
 
 /**
- * Two limiters, each with its own store, so build them once per app: the credential limiter is
- * shared by its three operations, the email limiter by its three. The client is `req.ip`, which
- * is the socket's address unless the app was told how many proxies to trust.
+ * Three limiters, each with its own store, so build them once per app: the credential limiter is
+ * shared by its three operations, the email limiter by its three. Their client is `req.ip`, which
+ * is the socket's address unless the app was told how many proxies to trust. The chat limiter's
+ * client is the signed-in user.
  */
 export function createRateLimiters({
   clock,
@@ -133,6 +143,7 @@ export function createRateLimiters({
   };
   const credentialStore = new SlidingWindowStore(clock, CREDENTIAL_WINDOW_MS);
   const emailStore = new SlidingWindowStore(clock, EMAIL_WINDOW_MS);
+  const chatStore = new SlidingWindowStore(clock, CHAT_WINDOW_MS);
   return {
     credentials: rateLimit({
       ...shared,
@@ -152,6 +163,14 @@ export function createRateLimiters({
       handler: tooManyRequests(clock, emailStore, { giveBack: true }),
       windowMs: EMAIL_WINDOW_MS,
       limit: EMAIL_REQUEST_LIMIT,
+    }),
+    chat: rateLimit({
+      ...shared,
+      keyGenerator: (_req: Request, res: Response) => authenticatedUserId(res),
+      store: chatStore,
+      handler: tooManyRequests(clock, chatStore, { giveBack: true }),
+      windowMs: CHAT_WINDOW_MS,
+      limit: CHAT_MESSAGE_LIMIT,
     }),
   };
 }

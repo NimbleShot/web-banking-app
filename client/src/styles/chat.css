@@ -1,0 +1,165 @@
+/* The help chat on the signed-in screens (CB-3): a round button at the bottom right, and above it
+   a glass panel with the visit's conversation. Loaded last, so its two-class rules win. */
+.chat {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-end;
+}
+
+.chat-toggle {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 50%;
+  background: var(--button-fill);
+  color: #fff;
+  box-shadow: var(--button-glow);
+  cursor: pointer;
+}
+
+.chat-toggle[aria-expanded='true'] {
+  border-color: var(--rim);
+}
+
+.chat-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-glow);
+}
+
+.chat-panel {
+  width: min(400px, calc(100vw - 32px));
+  animation: chat-rise 0.35s var(--ease-move) both;
+}
+
+.card.chat-card {
+  display: flex;
+  flex-direction: column;
+  /* Below the header (about 100px) and above the button (96px), on any screen height. */
+  max-height: min(560px, calc(100dvh - 210px));
+  padding: 22px 22px 18px;
+}
+
+.chat-log {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 120px;
+  margin: 0;
+  padding: 14px 2px 14px 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--row-line);
+  list-style: none;
+}
+
+.chat-hint {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.chat-message {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.chat-user {
+  align-self: flex-end;
+  border: 1px solid var(--field-focus);
+  border-bottom-right-radius: 4px;
+  background: var(--field-fill-strong);
+  color: var(--text);
+}
+
+.chat-assistant {
+  align-self: flex-start;
+  border: 1px solid var(--row-line);
+  border-bottom-left-radius: 4px;
+  background: var(--field-fill);
+  color: var(--text-soft);
+}
+
+.chat-assistant[data-state='cut'] {
+  border-style: dashed;
+}
+
+/* The blinking bar where the next words of a reply will appear. */
+.chat-caret {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: var(--text-accent);
+  animation: chat-blink 1s steps(1) infinite;
+}
+
+.chat-notice {
+  margin: 0 0 12px;
+  color: var(--error-text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.chat-form {
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.input.chat-input {
+  height: auto;
+  min-height: 50px;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.4;
+  resize: none;
+}
+
+.button-primary.chat-send {
+  flex: 0 0 50px;
+  height: 50px;
+}
+
+@keyframes chat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes chat-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  .chat {
+    right: 16px;
+    bottom: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-panel,
+  .chat-caret {
+    animation: none;
+  }
+}

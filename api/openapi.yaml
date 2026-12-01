@@ -18,6 +18,7 @@ info:
       operation: the client discards the token.
     - Live notifications travel over a Socket.IO connection signed in with the same token; its
       events are described under `x-socket-events` (docs/decisions/0018).
+    - The chat answers with a stream of server-sent events, not JSON (docs/decisions/0019).
 
     Storage (docs/decisions/0013): with `MONGODB_URI` set, the server keeps its data in four
     MongoDB collections; without it, in memory (refused in production).
@@ -55,6 +56,8 @@ tags:
     description: The signed-in user's account, balance and transactions.
   - name: transfers
     description: Sending money to another verified user.
+  - name: chat
+    description: Questions to the help chat, answered as a stream.
 
 # Messages the server pushes, which OpenAPI has no object for (docs/decisions/0018). Tools ignore
 # this extension; the server's tests hold the implementation to it.
@@ -456,6 +459,68 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/chat:
+    post:
+      tags: [chat]
+      operationId: sendChatMessage
+      summary: Ask the help chat
+      description: |
+        Answers the signed-in user's `message`, given the visit's earlier messages in `history`,
+        oldest first. The server keeps no conversation: the client sends it each time. The answer
+        covers general banking and how to use this app; it never sees account data.
+
+        The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one
+        `data:` line holding a `ChatEvent` as JSON, then a blank line: `delta` events carry the
+        reply's text in order, and the stream ends with `done`, or with `error` if the reply
+        failed after its first words. A reply that fails before any text answers `503` instead:
+
+        ```
+        data: {"type":"delta","text":"Open "}
+
+        data: {"type":"delta","text":"Send money."}
+
+        data: {"type":"done"}
+        ```
+
+        Each account may send 30 messages an hour (docs/decisions/0019).
+      x-requirements: [CB-1, CB-2]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChatRequest'
+      responses:
+        '200':
+          description: The reply, streamed as server-sent events.
+          content:
+            text/event-stream:
+              # OpenAPI 3.1 has no schema for one item of a stream (3.2 adds `itemSchema`), so
+              # this names the schema of each event's data, as streaming APIs commonly do.
+              schema:
+                $ref: '#/components/schemas/ChatEvent'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: The reply could not be started; nothing was streamed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                CHAT_UNAVAILABLE:
+                  value:
+                    type: about:blank
+                    title: The chat is unavailable
+                    status: 503
+                    code: CHAT_UNAVAILABLE
+
 components:
   securitySchemes:
     bearerAuth:
@@ -670,6 +735,69 @@ components:
             The sender's balance after the transfer, in agorot. On a repeat it is the balance
             now, which differs from the first answer's if money moved in between.
 
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: '\S'
+          description: The user's question; at least one character that isn't a space.
+          examples: [How do I send money?]
+        history:
+          type: array
+          maxItems: 20
+          default: []
+          description: The visit's earlier messages, oldest first.
+          items:
+            $ref: '#/components/schemas/ChatMessage'
+
+    ChatMessage:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+          description: Who wrote it. Only these two, so a client can't add instructions.
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+
+    ChatEvent:
+      description: One event of the chat's stream.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, text]
+          properties:
+            type:
+              const: delta
+            text:
+              type: string
+              minLength: 1
+              description: The next piece of the reply.
+        - type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type:
+              const: done
+        - type: object
+          additionalProperties: false
+          required: [type, code]
+          properties:
+            type:
+              const: error
+            code:
+              const: CHAT_UNAVAILABLE
+              description: The reply failed after it started; the client keeps what came.
+
     ErrorCode:
       type: string
       description: The error catalogue. Clients branch on `code`, never on `title` or `detail`.
@@ -686,6 +814,7 @@ components:
         - RATE_LIMITED
         - NOT_FOUND
         - INTERNAL_ERROR
+        - CHAT_UNAVAILABLE
 
     Problem:
       type: object

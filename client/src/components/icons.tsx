@@ -99,3 +99,22 @@ export function BellIcon() {
     </Icon>
   );
 }
+
+export function ChatIcon() {
+  return (
+    <Icon size={22}>
+      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
+      <line x1="9" y1="10.5" x2="15" y2="10.5" />
+      <line x1="9" y1="14" x2="13" y2="14" />
+    </Icon>
+  );
+}
+
+export function SendIcon() {
+  return (
+    <Icon size={18}>
+      <line x1="22" y1="2" x2="11" y2="13" />
+      <polygon points="22 2 15 22 11 13 2 9 22 2" />
+    </Icon>
+  );
+}

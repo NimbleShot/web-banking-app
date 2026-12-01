@@ -33,6 +33,10 @@ value and lists every problem. [`.env.example`](.env.example) lists them all.
 | `RESEND_API_KEY` | none; required with `MAILER=resend` | Resend's API key. Never logged |
 | `MAIL_FROM` | none; required with `MAILER=resend` | The sender, on a domain verified in Resend: `Bank <codes@mail.example.com>` |
 | `RESEND_API_URL` | `https://api.resend.com` | Resend's API origin; production takes https only, except a loopback address |
+| `CHAT_REPLIER` | `canned` | Who writes the help chat's replies: `canned` answers from a fixed table; `llm` asks a language model service over OpenAI's Chat Completions protocol (docs/decisions/0019) |
+| `LLM_API_URL` | none; required with `CHAT_REPLIER=llm` | The service's address, to which the protocol's paths are added; production takes https only, except a loopback address |
+| `LLM_MODEL` | none; required with `CHAT_REPLIER=llm` | The model's name at that service |
+| `LLM_API_KEY` | none; required with `CHAT_REPLIER=llm` | The service's API key. Never logged |
 | `MONGODB_URI` | none: in-memory storage; required in production | The MongoDB connection string. It needs a replica set (Atlas is one) for the transfer's transaction. Never logged: it can carry a password |
 | `JWT_SECRET` | none; required | Signs the access tokens; at least 32 bytes |
 | `PASSCODE_SECRET` | none; required | Keys the hashes of the emailed passcodes; at least 32 bytes |
@@ -85,7 +89,12 @@ port, so tests call the app directly.
 4. The operation's route. Six routes first pass a per-client-address rate limit
    ([`src/http/rate-limits.ts`](src/http/rate-limits.ts), SEC-2): login, verifyOtp and resetPassword
    share one limit of 10 failed attempts per 15 minutes; signUp, resendOtp and requestPasswordReset
-   share one of 20 requests per hour. Both are sliding windows on the server's clock. Over a limit the answer is `429 RATE_LIMITED` with `Retry-After`.
+   share one of 20 requests per hour. sendChatMessage passes a per-account limit of 30 messages
+   per hour, keyed by the token's user (docs/decisions/0019). All three are sliding windows on
+   the server's clock. Over a limit the answer is `429 RATE_LIMITED` with `Retry-After`.
+   sendChatMessage answers a stream of server-sent events, not JSON
+   ([`src/http/event-stream.ts`](src/http/event-stream.ts)); its reply comes from a `Replier`
+   ([`src/services/chat.ts`](src/services/chat.ts)), the fixed answers by default.
 5. [`src/http/errors.ts`](src/http/errors.ts) turns every error into an
    `application/problem+json` answer whose `code` comes from the contract's `ErrorCode` catalogue.
    An unexpected error answers `500 INTERNAL_ERROR` with no message or stack trace; the error is
@@ -107,7 +116,10 @@ the typed `problem()` helper.
 
 Handlers answer with `res.json` or `sendProblem`. An answer with no content (resendOtp's and
 requestPasswordReset's 202, resetPassword's 204) is `res.status(n).end()` with no body, which
-the check accepts only for a status the operation declares without content.
+the check accepts only for a status the operation declares without content. The one stream,
+sendChatMessage's 200, is written with `startEventStream` and `writeEvent`
+([`src/http/event-stream.ts`](src/http/event-stream.ts)); the check accepts an event stream only
+for a status the operation declares as `text/event-stream`.
 
 ## The Postman flow
 

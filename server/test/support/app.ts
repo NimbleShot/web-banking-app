@@ -5,6 +5,7 @@ import { type AppDeps, createApp } from '../../src/app';
 import { type AppConfig, DEV_CORS_ORIGIN } from '../../src/config';
 import type { ResponseViolation } from '../../src/http/contract';
 import type { Notifier } from '../../src/live';
+import type { Replier } from '../../src/services/chat';
 import { createLogger } from '../../src/logger';
 import { OutboxMailer } from '../../src/mail/outbox';
 import { InMemoryPasswordResetRepository } from '../../src/repositories/password-resets';
@@ -25,6 +26,8 @@ export const TEST_SECRETS = {
   PASSCODE_SECRET: 'test-only-passcode-secret-0123456789abcdef',
   /** Read only with MAILER=resend. */
   RESEND_API_KEY: 're_test_only_key_0123456789',
+  /** Read only with CHAT_REPLIER=llm. */
+  LLM_API_KEY: 'llm-test-only-key-0123456789abcdef',
 } as const;
 
 export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -34,6 +37,7 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     logLevel: 'silent',
     corsOrigin: DEV_CORS_ORIGIN,
     mailer: 'outbox',
+    chatReplier: 'canned',
     jwtSecret: TEST_SECRETS.JWT_SECRET,
     passcodeSecret: TEST_SECRETS.PASSCODE_SECRET,
     trustProxy: 0,
@@ -50,6 +54,8 @@ export type TestAppOptions = {
   logger?: Logger;
   /** Receives the live announcements (startLiveApp in test/support/live.ts); none by default. */
   notifier?: Notifier;
+  /** Writes the chat's replies; the fixed answers by default. */
+  replier?: Replier;
 };
 
 /**
@@ -61,6 +67,7 @@ export function buildTestHarness({
   config = {},
   logger = createLogger('silent'),
   notifier,
+  replier,
 }: TestAppOptions = {}) {
   const clock = new ManualClock();
   const outbox = new OutboxMailer();
@@ -79,6 +86,7 @@ export function buildTestHarness({
     repositories: { users, pendingSignUps, passwordResets, transactions },
     tokens,
     ...(notifier && { notifier }),
+    ...(replier && { replier }),
     onResponseViolation: (violation) => violations.push(violation),
   };
   return {

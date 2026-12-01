@@ -217,6 +217,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the help chat
+         * @description Answers the signed-in user's `message`, given the visit's earlier messages in `history`,
+         *     oldest first. The server keeps no conversation: the client sends it each time. The answer
+         *     covers general banking and how to use this app; it never sees account data.
+         *
+         *     The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one
+         *     `data:` line holding a `ChatEvent` as JSON, then a blank line: `delta` events carry the
+         *     reply's text in order, and the stream ends with `done`, or with `error` if the reply
+         *     failed after its first words. A reply that fails before any text answers `503` instead:
+         *
+         *     ```
+         *     data: {"type":"delta","text":"Open "}
+         *
+         *     data: {"type":"delta","text":"Send money."}
+         *
+         *     data: {"type":"done"}
+         *     ```
+         *
+         *     Each account may send 30 messages an hour (docs/decisions/0019).
+         */
+        post: operations["sendChatMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -336,11 +373,49 @@ export interface components {
              */
             balance: number;
         };
+        ChatRequest: {
+            /**
+             * @description The user's question; at least one character that isn't a space.
+             * @example How do I send money?
+             */
+            message: string;
+            /**
+             * @description The visit's earlier messages, oldest first.
+             * @default []
+             */
+            history: components["schemas"]["ChatMessage"][];
+        };
+        ChatMessage: {
+            /**
+             * @description Who wrote it. Only these two, so a client can't add instructions.
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            content: string;
+        };
+        /** @description One event of the chat's stream. */
+        ChatEvent: {
+            /** @constant */
+            type: "delta";
+            /** @description The next piece of the reply. */
+            text: string;
+        } | {
+            /** @constant */
+            type: "done";
+        } | {
+            /** @constant */
+            type: "error";
+            /**
+             * @description The reply failed after it started; the client keeps what came.
+             * @constant
+             */
+            code: "CHAT_UNAVAILABLE";
+        };
         /**
          * @description The error catalogue. Clients branch on `code`, never on `title` or `detail`.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "PASSCODE_INVALID" | "INVALID_CREDENTIALS" | "UNAUTHORIZED" | "RECIPIENT_NOT_FOUND" | "SELF_TRANSFER" | "INSUFFICIENT_FUNDS" | "IDEMPOTENCY_KEY_REUSED" | "RATE_LIMITED" | "NOT_FOUND" | "INTERNAL_ERROR";
+        ErrorCode: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "PASSCODE_INVALID" | "INVALID_CREDENTIALS" | "UNAUTHORIZED" | "RECIPIENT_NOT_FOUND" | "SELF_TRANSFER" | "INSUFFICIENT_FUNDS" | "IDEMPOTENCY_KEY_REUSED" | "RATE_LIMITED" | "NOT_FOUND" | "INTERNAL_ERROR" | "CHAT_UNAVAILABLE";
         /** @description An RFC 9457 problem document with the app's error `code`. */
         Problem: {
             /**
@@ -697,6 +772,43 @@ export interface operations {
                 };
             };
             500: components["responses"]["InternalError"];
+        };
+    };
+    sendChatMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description The reply, streamed as server-sent events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ChatEvent"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description The reply could not be started; nothing was streamed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }
