@@ -26,9 +26,10 @@ Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged p
    | `parsec-bank-api` | `RESEND_API_KEY` | the Resend key |
    | `parsec-bank-api` | `MAIL_FROM` | `Parsec Bank <codes@mail.example.com>`, on the verified domain |
    | `parsec-bank-api` | `CORS_ORIGIN` | `https://parsec-bank.onrender.com` (the static site's address) |
-   | `parsec-bank-api` | `LLM_API_URL` | the model service's OpenAI-compatible address |
-   | `parsec-bank-api` | `LLM_MODEL` | the model's name at that service |
-   | `parsec-bank-api` | `LLM_API_KEY` | the service's API key (set a spending limit on the account) |
+   | `parsec-bank-api` | `LLM_API_URL` | blank: read only with `CHAT_REPLIER=llm` |
+   | `parsec-bank-api` | `LLM_MODEL` | the model's name at its provider |
+   | `parsec-bank-api` | `LLM_API_KEY` | the provider's API key (set a spending limit on the account) |
+   | `parsec-bank-api` | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | the Langfuse project's keys, both or neither (docs/decisions/0020) |
    | `parsec-bank` | `VITE_API_URL` | `https://parsec-bank-api.onrender.com` (the web service's address) |
 
    The two addresses are `https://<service name>.onrender.com` unless the name was taken, in

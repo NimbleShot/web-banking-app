@@ -36,10 +36,11 @@ services:
       # The pages' origin, https://<static site>.onrender.com.
       - key: CORS_ORIGIN
         sync: false
-      # The help chat asks a language model service (docs/decisions/0019); without its three
-      # settings the server refuses to start, so a deploy fails and the running version stays.
+      # The help chat is the banking assistant (docs/decisions/0020); without LLM_MODEL and
+      # LLM_API_KEY the server refuses to start, so a deploy fails and the running version stays.
       - key: CHAT_REPLIER
-        value: llm
+        value: assistant
+      # Read only with CHAT_REPLIER=llm (docs/decisions/0019).
       - key: LLM_API_URL
         sync: false
       - key: LLM_MODEL
