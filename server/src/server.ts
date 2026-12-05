@@ -5,7 +5,7 @@ import { ConfigError, listenHost, loadConfig } from './config';
 import { createLive } from './live';
 import { createLogger } from './logger';
 import { createMailer } from './mail/create-mailer';
-import { createReplier } from './services/create-replier';
+import { buildReplier } from './services/create-replier';
 import { StorageError } from './repositories/mongo/models';
 import { createTokenService } from './services/tokens';
 import { openStorage } from './storage';
@@ -15,8 +15,11 @@ async function main(): Promise<void> {
   const logger = createLogger(config.logLevel);
   // The refusals come before any connection: the mailer's (SEC-5.d), then the storage's.
   const mailer = createMailer(config);
-  const replier = createReplier(config, logger);
   const storage = await openStorage(config);
+  const replier = await buildReplier(config, logger, {
+    repositories: storage.repositories,
+    clock: systemClock,
+  });
   // One token service for the routes and the live connection, which shares the API's port
   // (docs/decisions/0018).
   const tokens = createTokenService({ secret: config.jwtSecret, clock: systemClock });

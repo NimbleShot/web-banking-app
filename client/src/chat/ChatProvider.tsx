@@ -73,6 +73,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               change((now) =>
                 updateReply(now, (reply) => ({ ...reply, content: reply.content + event.text })),
               );
+            } else if (event.type === 'transfer-draft') {
+              const draft = { toEmail: event.toEmail, amount: event.amount };
+              change((now) => updateReply(now, (reply) => ({ ...reply, draft })));
             } else {
               ended = event.type === 'done';
               break;

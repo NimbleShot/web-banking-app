@@ -11,6 +11,7 @@ const SECRET_PATHS = [
   'mongodbUri',
   'resend.apiKey',
   'llm.apiKey',
+  'assistant.apiKey',
 ].flatMap((key) => [key, `config.${key}`, `deps.config.${key}`]);
 
 /**

@@ -219,7 +219,7 @@ describe('[CB-2] sendChatMessage with a model service', () => {
       ),
     ).toEqual(['LLM_API_URL must use https in production']);
     expect(problemsOf(env({ ...complete, CHAT_REPLIER: 'gpt' }))).toEqual([
-      'CHAT_REPLIER must be one of canned, llm',
+      'CHAT_REPLIER must be one of canned, llm, assistant',
     ]);
     // A key in the address's query or credentials is refused without being shown.
     for (const address of [

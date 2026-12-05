@@ -17,7 +17,12 @@ import { createSignUpService } from './services/sign-up';
 import { type SendOutcome, type Transaction, createTransferService } from './services/transfers';
 import type { Notifier } from './live';
 import { startEventStream, writeEvent } from './http/event-stream';
-import { type ChatTurn, type Replier, ReplyUnavailableError } from './services/chat';
+import {
+  type ChatTurn,
+  type Replier,
+  type ReplyPiece,
+  ReplyUnavailableError,
+} from './services/chat';
 
 type Schemas = components['schemas'];
 
@@ -222,7 +227,7 @@ export function createRoutes(deps: RouteDeps): Router {
     }
   });
 
-  // CB-1, CB-2: the signed-in user's question and the visit's earlier messages (the contract has
+  // CB-1, CB-2, AI-1, AI-2: the signed-in user's question and the visit's earlier messages (the contract has
   // checked the roles and lengths), answered as a stream of events. Limited per account
   // (docs/decisions/0019); neither the question nor the reply is logged. The answer waits for the
   // reply's first piece: a replier that fails before it, or writes nothing, answers 503; one that
@@ -233,10 +238,12 @@ export function createRoutes(deps: RouteDeps): Router {
     const conversation: ChatTurn[] = [...history, { role: 'user', content: message }];
     const gone = new AbortController();
     res.on('close', () => gone.abort());
-    const pieces = deps.replier.reply(conversation, gone.signal)[Symbol.asyncIterator]();
+    // The asker is the token's user only (docs/decisions/0020): the assistant reads that account.
+    const asker = { userId: authenticatedUserId(res) };
+    const pieces = deps.replier.reply(conversation, gone.signal, asker)[Symbol.asyncIterator]();
     const unavailable = () => problem(503, 'CHAT_UNAVAILABLE', 'The chat is unavailable');
 
-    let piece: IteratorResult<string>;
+    let piece: IteratorResult<ReplyPiece>;
     try {
       piece = await pieces.next();
     } catch (error) {
@@ -256,7 +263,10 @@ export function createRoutes(deps: RouteDeps): Router {
     startEventStream(res);
     try {
       while (!piece.done) {
-        writeEvent(res, { type: 'delta', text: piece.value });
+        writeEvent(
+          res,
+          typeof piece.value === 'string' ? { type: 'delta', text: piece.value } : piece.value,
+        );
         piece = await pieces.next();
         if (gone.signal.aborted) return;
       }

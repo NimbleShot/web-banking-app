@@ -5,9 +5,14 @@ import type { Failure } from '../api/outcome';
 
 type ChatMessage = components['schemas']['ChatMessage'];
 
+/** A transfer the assistant prepared (AI-2): the user reviews and sends it on Send money. */
+export type TransferDraft = { toEmail: string; amount: number };
+
 export type ChatEntry = ChatMessage & {
   /** `streaming` while the reply comes in; `cut` when it stopped before its end. */
   state: 'done' | 'streaming' | 'cut';
+  /** On a reply: the transfer it prepared, if any. */
+  draft?: TransferDraft;
 };
 
 /** The contract's limits on the history a question carries (ChatRequest). */

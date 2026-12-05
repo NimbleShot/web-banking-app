@@ -19,12 +19,27 @@ function eventOf(block: string): ChatEvent | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const event = value as { type?: unknown; text?: unknown; code?: unknown };
+  const event = value as {
+    type?: unknown;
+    text?: unknown;
+    code?: unknown;
+    toEmail?: unknown;
+    amount?: unknown;
+  };
   if (event.type === 'delta' && typeof event.text === 'string') {
     return { type: 'delta', text: event.text };
   }
   if (event.type === 'done') return { type: 'done' };
   if (event.type === 'error') return { type: 'error', code: 'CHAT_UNAVAILABLE' };
+  // AI-2: a transfer for the user to review on Send money; nothing was sent.
+  if (
+    event.type === 'transfer-draft' &&
+    typeof event.toEmail === 'string' &&
+    Number.isSafeInteger(event.amount) &&
+    (event.amount as number) >= 1
+  ) {
+    return { type: 'transfer-draft', toEmail: event.toEmail, amount: event.amount as number };
+  }
   return null;
 }
 

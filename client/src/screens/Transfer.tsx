@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import type { components } from '../../../api/generated/schema';
 import { api, attempt, failureMessage, type Failure } from '../api/client';
 import { transferRequest, type UnsureTransfer } from '../api/transfer';
@@ -10,6 +10,7 @@ import { Field, Input } from '../components/Field';
 import { GlassCard } from '../components/GlassCard';
 import { ArrowIcon } from '../components/icons';
 import { Page } from '../components/Page';
+import { draftFrom } from '../chat/draft';
 import { formatBalance } from '../format';
 import { checkAmount } from '../forms/amount';
 import { checkEmail, EMAIL_MESSAGE } from '../forms/rules';
@@ -47,6 +48,7 @@ function fieldErrors(failure: Failure): Errors | null {
 
 export function Transfer() {
   const navigate = useNavigate();
+  const draft = draftFrom(useLocation().state);
   const endIfExpired = useSessionEnd();
   const onScreen = useOnScreen();
   // Set before the request starts, so a double click can never send the money twice.
@@ -54,8 +56,8 @@ export function Transfer() {
   /** The transfer whose answer was lost, until a clear answer: sending it again reuses its key. */
   const unsure = useRef<UnsureTransfer | undefined>(undefined);
   const [account, setAccount] = useState<components['schemas']['Account'] | null>(null);
-  const [to, setTo] = useState('');
-  const [amount, setAmount] = useState('');
+  const [to, setTo] = useState(draft?.toEmail ?? '');
+  const [amount, setAmount] = useState(draft?.amount ?? '');
   const [errors, setErrors] = useState<Errors>({});
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);

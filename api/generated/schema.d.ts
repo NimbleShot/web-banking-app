@@ -230,7 +230,11 @@ export interface paths {
          * Ask the help chat
          * @description Answers the signed-in user's `message`, given the visit's earlier messages in `history`,
          *     oldest first. The server keeps no conversation: the client sends it each time. The answer
-         *     covers general banking and how to use this app; it never sees account data.
+         *     covers general banking and how to use this app. The fixed answers and the model service
+         *     never see account data. The assistant (docs/decisions/0020) reads the signed-in user's own
+         *     balance and transactions through tools that take no user, and may send a
+         *     `transfer-draft` event: a transfer for the user to review and send on the send-money
+         *     screen. Nothing is sent by the chat.
          *
          *     The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one
          *     `data:` line holding a `ChatEvent` as JSON, then a blank line: `delta` events carry the
@@ -410,6 +414,19 @@ export interface components {
              * @constant
              */
             code: "CHAT_UNAVAILABLE";
+        } | {
+            /** @constant */
+            type: "transfer-draft";
+            /**
+             * Format: email
+             * @description The recipient, as the user named them. Nobody was looked up.
+             */
+            toEmail: string;
+            /**
+             * @description Agorot. A draft only: the page fills the send-money form with it, and money moves
+             *     only when the user sends that form (docs/decisions/0020).
+             */
+            amount: number;
         };
         /**
          * @description The error catalogue. Clients branch on `code`, never on `title` or `detail`.

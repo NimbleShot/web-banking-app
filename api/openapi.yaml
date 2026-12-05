@@ -467,7 +467,11 @@ paths:
       description: |
         Answers the signed-in user's `message`, given the visit's earlier messages in `history`,
         oldest first. The server keeps no conversation: the client sends it each time. The answer
-        covers general banking and how to use this app; it never sees account data.
+        covers general banking and how to use this app. The fixed answers and the model service
+        never see account data. The assistant (docs/decisions/0020) reads the signed-in user's own
+        balance and transactions through tools that take no user, and may send a
+        `transfer-draft` event: a transfer for the user to review and send on the send-money
+        screen. Nothing is sent by the chat.
 
         The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one
         `data:` line holding a `ChatEvent` as JSON, then a blank line: `delta` events carry the
@@ -483,7 +487,7 @@ paths:
         ```
 
         Each account may send 30 messages an hour (docs/decisions/0019).
-      x-requirements: [CB-1, CB-2]
+      x-requirements: [CB-1, CB-2, AI-1, AI-2]
       requestBody:
         required: true
         content:
@@ -797,6 +801,24 @@ components:
             code:
               const: CHAT_UNAVAILABLE
               description: The reply failed after it started; the client keeps what came.
+        - type: object
+          additionalProperties: false
+          required: [type, toEmail, amount]
+          properties:
+            type:
+              const: transfer-draft
+            toEmail:
+              type: string
+              format: email
+              maxLength: 254
+              description: The recipient, as the user named them. Nobody was looked up.
+            amount:
+              type: integer
+              minimum: 1
+              maximum: 100000000
+              description: |
+                Agorot. A draft only: the page fills the send-money form with it, and money moves
+                only when the user sends that form (docs/decisions/0020).
 
     ErrorCode:
       type: string

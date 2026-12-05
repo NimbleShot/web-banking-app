@@ -9,8 +9,11 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 /** How passcodes are sent: kept in memory (tests and development), or emailed through Resend. */
 const MAILERS = ['outbox', 'resend'] as const;
 export type MailerKind = (typeof MAILERS)[number];
-/** Who writes the help chat's replies: the fixed answers, or a language model service (CB-2). */
-const CHAT_REPLIERS = ['canned', 'llm'] as const;
+/**
+ * Who writes the help chat's replies: the fixed answers, a language model service (CB-2), or the
+ * assistant that reads the user's own account (AI-1, docs/decisions/0020).
+ */
+const CHAT_REPLIERS = ['canned', 'llm', 'assistant'] as const;
 export type ChatReplierKind = (typeof CHAT_REPLIERS)[number];
 
 /** The front end's origin outside production when CORS_ORIGIN is unset: the Vite dev server. */
@@ -46,6 +49,11 @@ export type AppConfig = {
    * The key is redacted in logs.
    */
   llm?: { apiUrl: string; model: string; apiKey: string };
+  /**
+   * The assistant's model and key at the provider's own API, set exactly when `chatReplier` is
+   * `assistant` (docs/decisions/0020). The key is redacted in logs.
+   */
+  assistant?: { model: string; apiKey: string };
   /** How many proxies sit in front of the server (Express's `trust proxy`); 0 (the default) trusts none. */
   trustProxy: number;
   /**
@@ -249,6 +257,22 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     }
   }
 
+  // The assistant reaches the provider's own API, so it needs no address.
+  let assistant: AppConfig['assistant'];
+  if (chatReplier === 'assistant') {
+    const model = read('LLM_MODEL');
+    const apiKey = read('LLM_API_KEY');
+    if (model === undefined) {
+      problems.push("LLM_MODEL must be set when CHAT_REPLIER=assistant (the model's name)");
+    }
+    if (apiKey === undefined) {
+      problems.push(
+        'LLM_API_KEY must be set when CHAT_REPLIER=assistant (an API key for the model)',
+      );
+    }
+    if (model !== undefined && apiKey !== undefined) assistant = { model, apiKey };
+  }
+
   const rawTrustProxy = read('TRUST_PROXY');
   let trustProxy = 0;
   if (rawTrustProxy !== undefined) {
@@ -279,6 +303,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     ...(resend && { resend }),
     chatReplier: chatReplier as ChatReplierKind,
     ...(llm && { llm }),
+    ...(assistant && { assistant }),
     jwtSecret,
     passcodeSecret,
     trustProxy,
