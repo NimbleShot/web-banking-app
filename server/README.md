@@ -37,6 +37,8 @@ value and lists every problem. [`.env.example`](.env.example) lists them all.
 | `LLM_API_URL` | none; required with `CHAT_REPLIER=llm` | The service's address, to which the protocol's paths are added; production takes https only, except a loopback address |
 | `LLM_MODEL` | none; required with `CHAT_REPLIER=llm` or `assistant` | The model's name at that service |
 | `LLM_API_KEY` | none; required with `CHAT_REPLIER=llm` or `assistant` | The service's API key. Never logged |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none; read only with `CHAT_REPLIER=assistant` | Both set: each assistant run is sent to Langfuse as a trace, conversation text included (docs/decisions/0020). Neither: no tracing. One alone stops the server. The secret key is never logged |
+| `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` (the EU cloud) | Langfuse's address, an origin with no path |
 | `MONGODB_URI` | none: in-memory storage; required in production | The MongoDB connection string. It needs a replica set (Atlas is one) for the transfer's transaction. Never logged: it can carry a password |
 | `JWT_SECRET` | none; required | Signs the access tokens; at least 32 bytes |
 | `PASSCODE_SECRET` | none; required | Keys the hashes of the emailed passcodes; at least 32 bytes |

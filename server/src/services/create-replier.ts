@@ -37,7 +37,7 @@ export function createReplier(
  * here, only when it is chosen, so the other repliers start as fast as before.
  */
 export function buildReplier(
-  config: Pick<AppConfig, 'chatReplier' | 'llm' | 'assistant'>,
+  config: Pick<AppConfig, 'chatReplier' | 'llm' | 'assistant' | 'tracing'>,
   logger: Logger,
   deps: { repositories: Pick<Repositories, 'users' | 'transactions'>; clock: Clock } & {
     client?: import('mongoose').mongo.MongoClient;

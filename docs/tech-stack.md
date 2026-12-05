@@ -236,6 +236,15 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 22. Vite inlines assets under 4 KB as `data:` URIs, small font subsets included, which a CSP of
     `font-src 'self'` blocks → `build.assetsInlineLimit: 0`. Cypress keeps a page's `<meta>` CSP
     working (38/38 specs passed with one). Checked 2026-11-25 (Vite 8).
+23. `@langfuse/langchain`'s handler passes the trace's user and session through the OpenTelemetry
+    context, and `LangfuseSpanProcessor` writes them onto each span as it starts. So the tracer
+    provider needs `register()` (it installs the async context manager;
+    `trace.setGlobalTracerProvider` alone loses them), and a test swaps only the processor's
+    `exporter` (an `InMemorySpanExporter`), never the processor. Checked 2026-12-06 (Langfuse 6.2).
+24. A LangGraph graph run with `streamMode: 'messages'` sees a model's words through its callbacks,
+    not through the values it yields: a test chat model must call
+    `runManager.handleLLMNewToken(…, { chunk })` per piece, as real ones do, or no words stream.
+    Checked 2026-12-06 (LangGraph 1.7).
 
 ## Sources for these claims
 

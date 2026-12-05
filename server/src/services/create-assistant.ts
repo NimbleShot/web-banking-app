@@ -9,6 +9,7 @@ import type { Repositories } from '../app';
 import type { Clock } from '../clock';
 import { type AppConfig, ConfigError } from '../config';
 import { createAssistantReplier, RUN_TIMEOUT_MS } from './assistant';
+import { startTracing } from './tracing';
 import type { Replier } from './chat';
 
 /** Room for the model's thinking as well as its words (thinking counts toward the cap). */
@@ -33,7 +34,7 @@ export async function conversationStore(client: mongo.MongoClient | undefined) {
 }
 
 export async function createAssistant(
-  config: Pick<AppConfig, 'assistant'>,
+  config: Pick<AppConfig, 'assistant' | 'tracing'>,
   logger: Logger,
   deps: AssistantStorage,
 ): Promise<Replier> {
@@ -51,6 +52,7 @@ export async function createAssistant(
   return createAssistantReplier({
     model,
     checkpointer: await conversationStore(deps.client),
+    ...(config.tracing && { tracing: startTracing(config.tracing) }),
     users: deps.repositories.users,
     transactions: deps.repositories.transactions,
     clock: deps.clock,

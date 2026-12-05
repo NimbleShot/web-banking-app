@@ -28,6 +28,8 @@ export const TEST_SECRETS = {
   RESEND_API_KEY: 're_test_only_key_0123456789',
   /** Read only with CHAT_REPLIER=llm. */
   LLM_API_KEY: 'llm-test-only-key-0123456789abcdef',
+  /** Read only with CHAT_REPLIER=assistant; nothing is sent in tests. */
+  LANGFUSE_SECRET_KEY: 'sk-lf-test-only-0123456789abcdef',
 } as const;
 
 export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {

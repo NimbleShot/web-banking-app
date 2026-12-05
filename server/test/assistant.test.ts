@@ -21,6 +21,13 @@ import {
   textOf,
 } from '../src/services/assistant';
 import { conversationStore } from '../src/services/create-assistant';
+import { startTracing, type Tracing } from '../src/services/tracing';
+import { context, propagation, trace } from '@opentelemetry/api';
+import {
+  InMemorySpanExporter,
+  NodeTracerProvider,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-node';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { mongo } from 'mongoose';
 import { shekels } from '../src/services/assistant-tools';
@@ -43,7 +50,11 @@ const QUESTION = 'What is my balance, and what did I spend this week?';
  */
 async function assistantApp(
   turns: Turn[],
-  { timeoutMs, checkpointer }: { timeoutMs?: number; checkpointer?: BaseCheckpointSaver } = {},
+  {
+    timeoutMs,
+    checkpointer,
+    tracing,
+  }: { timeoutMs?: number; checkpointer?: BaseCheckpointSaver; tracing?: Tracing } = {},
 ) {
   const lines: string[] = [];
   const logger = createLogger('trace', { write: (line: string) => void lines.push(line) });
@@ -66,6 +77,7 @@ async function assistantApp(
       clock: h.clock,
       logger,
       ...(timeoutMs !== undefined && { timeoutMs }),
+      ...(tracing && { tracing }),
     });
     return model;
   };
@@ -77,6 +89,14 @@ async function assistantApp(
     request(h.app).post(CHAT).set(bearer(token)).send({ message, history: [] });
   return { h, model, lines, ask, restart, noa, dana, omer };
 }
+
+/** The environment of a server whose chat is the assistant, plus `extra`. */
+const env = (extra: Record<string, string>) => ({
+  JWT_SECRET: TEST_SECRETS.JWT_SECRET,
+  PASSCODE_SECRET: TEST_SECRETS.PASSCODE_SECRET,
+  CHAT_REPLIER: 'assistant',
+  ...extra,
+});
 
 function eventsOf(res: request.Response): ChatEvent[] {
   return res.text
@@ -196,12 +216,6 @@ describe("[AI-1] the assistant on the signed-in user's own account", () => {
   });
 
   it('[AI-1] CHAT_REPLIER=assistant without LLM_MODEL or LLM_API_KEY stops the server at start-up; with them it builds the assistant', async () => {
-    const env = (extra: Record<string, string>) => ({
-      JWT_SECRET: TEST_SECRETS.JWT_SECRET,
-      PASSCODE_SECRET: TEST_SECRETS.PASSCODE_SECRET,
-      CHAT_REPLIER: 'assistant',
-      ...extra,
-    });
     let refusal: unknown;
     try {
       loadConfig(env({}));
@@ -422,5 +436,99 @@ describe('[AI-3] the conversation kept per user', () => {
     ]);
     expect(shown.every((message) => typeof message.content === 'string')).toBe(true);
     expect(input.slice(-thisRun.length)).toEqual(thisRun);
+  });
+});
+
+describe('[AI-4] traces of the assistant runs', () => {
+  const SETTINGS = {
+    publicKey: 'pk-lf-test-only',
+    secretKey: TEST_SECRETS.LANGFUSE_SECRET_KEY,
+    baseUrl: 'https://cloud.langfuse.com',
+  };
+  afterEach(() => {
+    trace.disable();
+    context.disable();
+    propagation.disable();
+  });
+
+  it("[AI-4] with both keys one run is one trace holding the model rounds and the tool call, tagged with the token's user, without the model's key", async () => {
+    const exporter = new InMemorySpanExporter();
+    const tracing = startTracing(SETTINGS, exporter)!;
+    const { ask, noa } = await assistantApp(
+      [{ call: [{ name: 'get_balance', args: {} }] }, { say: 'Your balance is ₪1,234.56.' }],
+      { tracing },
+    );
+
+    expect((await ask()).status).toBe(200);
+    await tracing.flush();
+    const spans = exporter.getFinishedSpans();
+    await tracing.close();
+
+    expect(new Set(spans.map((span) => span.spanContext().traceId)).size).toBe(1);
+    const typeOf = (span: (typeof spans)[number]) => span.attributes['langfuse.observation.type'];
+    expect(spans.filter((span) => typeOf(span) === 'generation')).toHaveLength(2);
+    expect(spans.some((span) => span.name === 'get_balance')).toBe(true);
+    const userIds = new Set(spans.map((span) => span.attributes['user.id']).filter(Boolean));
+    expect([...userIds]).toEqual([noa.user.id]);
+    const recorded = JSON.stringify(spans.map((span) => span.attributes));
+    expect(recorded).toContain(QUESTION);
+    expect(recorded).not.toContain(KEY);
+  });
+
+  it('[AI-4] without the keys no tracer is built, and a run records nothing even with a tracer listening', async () => {
+    expect(
+      loadConfig(env({ LLM_MODEL: 'a-small-model', LLM_API_KEY: KEY })).tracing,
+    ).toBeUndefined();
+    expect(startTracing(undefined)).toBeUndefined();
+
+    const exporter = new InMemorySpanExporter();
+    const processor = new SimpleSpanProcessor(exporter);
+    const listening = new NodeTracerProvider({ spanProcessors: [processor] });
+    trace.setGlobalTracerProvider(listening);
+    const { ask } = await assistantApp([{ say: 'Hello.' }]);
+
+    expect((await ask()).status).toBe(200);
+    await processor.forceFlush();
+    expect(exporter.getFinishedSpans()).toEqual([]);
+    await listening.shutdown();
+  });
+
+  it('[AI-4] with the assistant, one key without the other stops the server at start-up, naming the missing one; the secret key is never logged', () => {
+    const keys = { LLM_MODEL: 'a-small-model', LLM_API_KEY: KEY };
+    expect(() => loadConfig(env({ ...keys, LANGFUSE_PUBLIC_KEY: SETTINGS.publicKey }))).toThrow(
+      'LANGFUSE_SECRET_KEY must be set too: tracing needs both Langfuse keys, or neither',
+    );
+    expect(() => loadConfig(env({ ...keys, LANGFUSE_SECRET_KEY: SETTINGS.secretKey }))).toThrow(
+      'LANGFUSE_PUBLIC_KEY must be set too: tracing needs both Langfuse keys, or neither',
+    );
+    expect(() =>
+      loadConfig(
+        env({
+          ...keys,
+          LANGFUSE_PUBLIC_KEY: SETTINGS.publicKey,
+          LANGFUSE_SECRET_KEY: SETTINGS.secretKey,
+          LANGFUSE_BASE_URL: 'https://cloud.langfuse.com/api',
+        }),
+      ),
+    ).toThrow('LANGFUSE_BASE_URL must be an http(s) origin with no path');
+
+    const config = loadConfig(
+      env({
+        ...keys,
+        LANGFUSE_PUBLIC_KEY: SETTINGS.publicKey,
+        LANGFUSE_SECRET_KEY: SETTINGS.secretKey,
+      }),
+    );
+    expect(config.tracing).toEqual(SETTINGS);
+    // Only the assistant is traced: with another replier the keys aren't read at all.
+    expect(
+      loadConfig(env({ CHAT_REPLIER: 'canned', LANGFUSE_SECRET_KEY: SETTINGS.secretKey })).tracing,
+    ).toBeUndefined();
+    const lines: string[] = [];
+    createLogger('info', { write: (line: string) => void lines.push(line) }).info(
+      { config },
+      'config',
+    );
+    expect(lines.join('')).not.toContain(SETTINGS.secretKey);
   });
 });

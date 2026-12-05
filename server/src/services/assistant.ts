@@ -22,6 +22,7 @@ import { ToolNode } from '@langchain/langgraph/prebuilt';
 import type { Logger } from 'pino';
 import type { Clock } from '../clock';
 import { accountTools, type ToolDeps } from './assistant-tools';
+import type { Tracing } from './tracing';
 import {
   type Asker,
   type ChatTurn,
@@ -126,6 +127,8 @@ export type AssistantDeps = ToolDeps & {
   checkpointer: BaseCheckpointSaver;
   clock: Clock;
   logger: Logger;
+  /** Records each run as a trace when tracing is on (AI-4); none, and nothing is recorded. */
+  tracing?: Tracing;
   /** Tests shorten it. */
   timeoutMs?: number;
 };
@@ -172,6 +175,8 @@ export function createAssistantReplier(deps: AssistantDeps): Replier {
             signal: AbortSignal.any([signal, timedOut]),
             // Each model round is two steps (model, then tools): this allows MAX_MODEL_ROUNDS.
             recursionLimit: 2 * MAX_MODEL_ROUNDS,
+            runName: 'banking-assistant',
+            ...(deps.tracing && { callbacks: deps.tracing.handlersFor(asker) }),
           },
         );
         for await (const [message, metadata] of stream) {

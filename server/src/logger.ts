@@ -12,6 +12,7 @@ const SECRET_PATHS = [
   'resend.apiKey',
   'llm.apiKey',
   'assistant.apiKey',
+  'tracing.secretKey',
 ].flatMap((key) => [key, `config.${key}`, `deps.config.${key}`]);
 
 /**
