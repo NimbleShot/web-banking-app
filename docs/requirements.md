@@ -136,6 +136,14 @@ browser can resend a request whose answer was lost.
 | CB-2 | With a model service configured, replies come from a language model | The server sends its instructions (general banking and how to use this app, no account data, decline the rest) and the recent conversation to the configured OpenAI-compatible service, and streams the model's words back. A failure before the first word answers 503; after it, the stream ends with an error event. Neither the key nor any message text is logged. The model setting without the service's address, model name or key stops the server at start-up |
 | CB-3 | A chat panel on the signed-in screens | On the dashboard and the send-money screen a chat button opens a panel. A sent question shows its reply as it streams. The conversation lasts for the visit: a reload or sign-out empties it. The limit and an unavailable service show a message; an ended session signs out as everywhere else |
 
+### AI banking assistant (phase 9)
+| ID | Requirement | Acceptance check |
+|----|-------------|------------------|
+| AI-1 | With the assistant configured, the chat answers from the signed-in user's own account | With `CHAT_REPLIER=assistant` the model gets tools for the balance and the recent transactions, and none of them takes a user: each reads the token's user. A question about the balance or recent spending is answered from that user's data, and naming another user or email changes nothing. A run stops after 6 model rounds or 60 seconds. A failure before the first word answers 503; after it, the stream ends with an error event. Neither the key nor message text is logged. The assistant setting without the model name or key stops the server at start-up |
+| AI-2 | Asked to send money, the assistant prepares a draft and moves nothing | The stream carries a `transfer-draft` event with the recipient's email and the amount. No transfer is made, no balance changes and no one is looked up. An amount that isn't a positive sum of money is refused to the model. The panel shows a button that opens Send money with both fields filled; the money moves only when the user presses Send there |
+| AI-3 | The assistant's conversation is kept per user in MongoDB | With the assistant, each user has one conversation, stored after every step and keyed by the token's user only. The next message continues it, also after a server restart. `GET /api/v1/chat` returns its messages (the user's and the assistant's words) and `DELETE` starts over; neither takes an id. With the fixed answers or the model service, GET answers an empty list and DELETE changes nothing. The panel shows the stored conversation after a reload, and Start over empties it |
+| AI-4 | Each assistant run is traced in Langfuse when configured | With both Langfuse keys set, each run is sent as one trace holding its model rounds and tool calls, tagged with the user's id, conversation text included. Without them no tracer is built and nothing is sent; tests and CI never send. One key without the other stops the server at start-up |
+
 ### Reserved prefixes (minted when their phase is specified)
 `DM` Mongo (phase 3) · `DP` deployment (6) · `UX` Figma and theme (4, 5) · `RT` realtime (7) ·
 `CB` chatbot (8) · `AI` assistant (9) · `DK` Docker (10) · `VC` video call (11) · `QA` tests
@@ -189,4 +197,4 @@ The design choices the worksheet leaves open, and where each is settled.
 | 7 | What does logout mean on the server, given a JWT stays valid until it expires? | [ADR-0004](decisions/0004-bearer-jwt-in-sessionstorage-client-logout.md) |
 | 8 | Passcode rules: validity, wrong-try limit, resend rate | [ADR-0001](decisions/0001-otp-by-email-and-passcode-rules.md) |
 | 9 | Who starts the video call, and how does the other side find out? | an ADR at phase 11 |
-| 10 | What may the banking assistant do: read-only, or start a transfer behind a human confirmation? | an ADR at phase 9 |
+| 10 | What may the banking assistant do: read-only, or start a transfer behind a human confirmation? | [ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md): it reads, and pre-fills the send-money form |
