@@ -39,11 +39,13 @@ export function createReplier(
 export function buildReplier(
   config: Pick<AppConfig, 'chatReplier' | 'llm' | 'assistant'>,
   logger: Logger,
-  deps: { repositories: Pick<Repositories, 'users' | 'transactions'>; clock: Clock },
+  deps: { repositories: Pick<Repositories, 'users' | 'transactions'>; clock: Clock } & {
+    client?: import('mongoose').mongo.MongoClient;
+  },
 ): Promise<Replier> {
   if (config.chatReplier !== 'assistant') return Promise.resolve(createReplier(config, logger));
   // A CommonJS require, so it resolves like the static imports in the build, tsx and Jest.
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when chosen
   const { createAssistant } = require('./create-assistant') as typeof import('./create-assistant');
-  return Promise.resolve(createAssistant(config, logger, deps));
+  return createAssistant(config, logger, deps);
 }

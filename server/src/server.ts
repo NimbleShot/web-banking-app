@@ -19,6 +19,7 @@ async function main(): Promise<void> {
   const replier = await buildReplier(config, logger, {
     repositories: storage.repositories,
     clock: systemClock,
+    ...(storage.client && { client: storage.client }),
   });
   // One token service for the routes and the live connection, which shares the API's port
   // (docs/decisions/0018).

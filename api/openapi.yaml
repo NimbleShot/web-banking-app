@@ -466,12 +466,14 @@ paths:
       summary: Ask the help chat
       description: |
         Answers the signed-in user's `message`, given the visit's earlier messages in `history`,
-        oldest first. The server keeps no conversation: the client sends it each time. The answer
+        oldest first. The fixed answers and the model service keep no conversation: the client
+        sends it each time. The answer
         covers general banking and how to use this app. The fixed answers and the model service
         never see account data. The assistant (docs/decisions/0020) reads the signed-in user's own
         balance and transactions through tools that take no user, and may send a
         `transfer-draft` event: a transfer for the user to review and send on the send-money
-        screen. Nothing is sent by the chat.
+        screen. Nothing is sent by the chat. The assistant keeps the conversation itself
+        (`getChatConversation`) and reads `history` from it, not from the request.
 
         The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one
         `data:` line holding a `ChatEvent` as JSON, then a blank line: `delta` events carry the
@@ -524,6 +526,42 @@ paths:
                     title: The chat is unavailable
                     status: 503
                     code: CHAT_UNAVAILABLE
+    get:
+      tags: [chat]
+      operationId: getChatConversation
+      summary: The signed-in user's stored conversation
+      description: |
+        With the assistant (docs/decisions/0020), the server keeps one conversation per user,
+        keyed by the token's user only, and this returns its messages, oldest first: the user's
+        questions and the assistant's replies, each cut to 2,000 characters. The fixed answers and
+        the model service keep none, so for them the list is empty.
+      x-requirements: [AI-3]
+      responses:
+        '200':
+          description: The stored conversation; empty when there is none.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatConversation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [chat]
+      operationId: deleteChatConversation
+      summary: Start the conversation over
+      description: |
+        Forgets the signed-in user's stored conversation, so the next message starts a new one.
+        With no stored conversation it changes nothing.
+      x-requirements: [AI-3]
+      responses:
+        '204':
+          description: The conversation is gone.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
 components:
   securitySchemes:
@@ -772,6 +810,17 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
+
+    ChatConversation:
+      type: object
+      additionalProperties: false
+      required: [messages]
+      properties:
+        messages:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: '#/components/schemas/ChatMessage'
 
     ChatEvent:
       description: One event of the chat's stream.

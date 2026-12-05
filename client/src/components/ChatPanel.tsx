@@ -68,9 +68,21 @@ export function ChatPanel() {
       {open && (
         <div id={panelId} className="chat-panel">
           <GlassCard className="chat-card" labelledBy={titleId}>
-            <h2 id={titleId} className="tx-title">
-              Help chat
-            </h2>
+            <div className="chat-head">
+              <h2 id={titleId} className="tx-title">
+                Help chat
+              </h2>
+              {chat.entries.length > 0 && (
+                <button
+                  type="button"
+                  className="chat-start-over"
+                  disabled={busy}
+                  onClick={() => void chat.startOver()}
+                >
+                  Start over
+                </button>
+              )}
+            </div>
             <ol ref={log} className="chat-log" aria-live="polite" aria-busy={busy}>
               {chat.entries.length === 0 && (
                 <li className="chat-hint">

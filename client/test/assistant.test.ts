@@ -1,6 +1,7 @@
 // AI-2: the assistant's transfer drafts on the page. The stream carries a draft, and Send money starts
 // from it with both fields filled, as the form reads them. Nothing here sends money.
 import { describe, expect, it } from '@jest/globals';
+import { entriesFrom } from '../src/chat/conversation';
 import { draftFrom, draftState } from '../src/chat/draft';
 import { eventSplitter } from '../src/chat/stream';
 import { checkAmount } from '../src/forms/amount';
@@ -48,5 +49,20 @@ describe('[AI-2] transfer drafts on the page', () => {
     ]) {
       expect(draftFrom(state)).toBeUndefined();
     }
+  });
+});
+
+describe('[AI-3] the stored conversation on the page', () => {
+  it('[AI-3] the stored messages become finished entries, in order', () => {
+    expect(
+      entriesFrom([
+        { role: 'user', content: 'What is my balance?' },
+        { role: 'assistant', content: 'It is ₪1,234.56.' },
+      ]),
+    ).toEqual([
+      { role: 'user', content: 'What is my balance?', state: 'done' },
+      { role: 'assistant', content: 'It is ₪1,234.56.', state: 'done' },
+    ]);
+    expect(entriesFrom([])).toEqual([]);
   });
 });

@@ -33,6 +33,11 @@ export function historyFor(entries: readonly ChatEntry[]): ChatMessage[] {
     .map(({ role, content }) => ({ role, content: content.slice(0, HISTORY_ENTRY_CHARACTERS) }));
 }
 
+/** AI-3: the stored conversation as the panel shows it; every message in it is finished. */
+export function entriesFrom(messages: readonly ChatMessage[]): ChatEntry[] {
+  return messages.map(({ role, content }) => ({ role, content, state: 'done' }));
+}
+
 export const CHAT_UNAVAILABLE_MESSAGE =
   "The chat isn't available right now. Try again in a moment.";
 

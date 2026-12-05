@@ -1,19 +1,34 @@
 // AI-1, AI-2: the assistant answers from the signed-in user's own account through tools that take no
 // user, and prepares transfer drafts that move nothing (docs/decisions/0020). The model is a
 // scripted fake: no test reaches a paid service.
-import { describe, expect, it, jest } from '@jest/globals';
-import { SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import {
+  AIMessage,
+  type BaseMessage,
+  HumanMessage,
+  SystemMessage,
+  ToolMessage,
+} from '@langchain/core/messages';
+import { type BaseCheckpointSaver, MemorySaver } from '@langchain/langgraph';
 import request from 'supertest';
 import type { components } from '../../api/generated/schema';
 import { ConfigError, loadConfig } from '../src/config';
 import { createLogger } from '../src/logger';
-import { createAssistantReplier, MAX_MODEL_ROUNDS } from '../src/services/assistant';
+import {
+  createAssistantReplier,
+  MAX_MODEL_ROUNDS,
+  modelInput,
+  textOf,
+} from '../src/services/assistant';
+import { conversationStore } from '../src/services/create-assistant';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { mongo } from 'mongoose';
 import { shekels } from '../src/services/assistant-tools';
 import { cannedReplier } from '../src/services/chat';
 import { buildReplier } from '../src/services/create-replier';
 import type { Replier } from '../src/services/chat';
 import { buildTestHarness, TEST_SECRETS } from './support/app';
-import { bearer, CHAT } from './support/auth';
+import { bearer, CHAT, tokenFor } from './support/auth';
 import { ScriptedChatModel, type Turn } from './support/scripted-model';
 import { account, DANA, NOA, OMER, send, stateOf } from './support/transfers';
 
@@ -26,28 +41,41 @@ const QUESTION = 'What is my balance, and what did I spend this week?';
  * A signed-in app whose chat is the assistant over the harness's own stores, playing `turns`, with
  * every log line kept. Noa asks; Dana and Omer are other customers with money of their own.
  */
-async function assistantApp(turns: Turn[], { timeoutMs }: { timeoutMs?: number } = {}) {
+async function assistantApp(
+  turns: Turn[],
+  { timeoutMs, checkpointer }: { timeoutMs?: number; checkpointer?: BaseCheckpointSaver } = {},
+) {
   const lines: string[] = [];
   const logger = createLogger('trace', { write: (line: string) => void lines.push(line) });
-  const model = new ScriptedChatModel(turns, `${KEY} ${QUESTION}`);
   // The harness builds the stores, so the replier is bound to them once they exist.
   const late: { assistant?: Replier } = {};
-  const replier: Replier = { reply: (...args) => late.assistant!.reply(...args) };
+  const replier: Replier = {
+    reply: (...args) => late.assistant!.reply(...args),
+    conversation: (asker) => late.assistant!.conversation!(asker),
+    forget: (asker) => late.assistant!.forget!(asker),
+  };
   const h = buildTestHarness({ logger, replier });
-  late.assistant = createAssistantReplier({
-    model,
-    users: h.users,
-    transactions: h.transactions,
-    clock: h.clock,
-    logger,
-    ...(timeoutMs !== undefined && { timeoutMs }),
-  });
+  /** A new assistant over the same stores: what a restarted server builds. */
+  const restart = (script: Turn[], saver: BaseCheckpointSaver = new MemorySaver()) => {
+    const model = new ScriptedChatModel(script, `${KEY} ${QUESTION}`);
+    late.assistant = createAssistantReplier({
+      model,
+      checkpointer: saver,
+      users: h.users,
+      transactions: h.transactions,
+      clock: h.clock,
+      logger,
+      ...(timeoutMs !== undefined && { timeoutMs }),
+    });
+    return model;
+  };
+  const model = restart(turns, checkpointer);
   const noa = await account(h, NOA, 123_456);
   const dana = await account(h, DANA, 9_876_500);
   const omer = await account(h, OMER, 50_000);
-  const ask = (message = QUESTION) =>
-    request(h.app).post(CHAT).set(bearer(noa.token)).send({ message, history: [] });
-  return { h, model, lines, ask, noa, dana, omer };
+  const ask = (message = QUESTION, token = noa.token) =>
+    request(h.app).post(CHAT).set(bearer(token)).send({ message, history: [] });
+  return { h, model, lines, ask, restart, noa, dana, omer };
 }
 
 function eventsOf(res: request.Response): ChatEvent[] {
@@ -57,7 +85,7 @@ function eventsOf(res: request.Response): ChatEvent[] {
     .map((piece) => JSON.parse(piece.slice('data: '.length)) as ChatEvent);
 }
 
-const textOf = (events: ChatEvent[]) =>
+const wordsOf = (events: ChatEvent[]) =>
   events.map((event) => (event.type === 'delta' ? event.text : '')).join('');
 
 /** The tool results the model was given on call `n` (counting from 1). */
@@ -82,7 +110,7 @@ describe("[AI-1] the assistant on the signed-in user's own account", () => {
 
     expect(res.status).toBe(200);
     const events = eventsOf(res);
-    expect(textOf(events)).toBe('Your balance is ₪1,234.56.');
+    expect(wordsOf(events)).toBe('Your balance is ₪1,234.56.');
     expect(events.filter((event) => event.type === 'delta').length).toBeGreaterThan(1);
     expect(events.at(-1)).toEqual({ type: 'done' });
     expect(model.seen[0]?.[0]).toBeInstanceOf(SystemMessage);
@@ -149,7 +177,7 @@ describe("[AI-1] the assistant on the signed-in user's own account", () => {
     const res = await after.ask();
     expect(res.status).toBe(200);
     const events = eventsOf(res);
-    expect(textOf(events)).toBe('Your balance is');
+    expect(wordsOf(events)).toBe('Your balance is');
     expect(events.at(-1)).toEqual({ type: 'error', code: 'CHAT_UNAVAILABLE' });
 
     for (const { lines } of [before, late, after]) {
@@ -216,7 +244,7 @@ describe('[AI-2] transfer drafts', () => {
     expect(res.status).toBe(200);
     const events = eventsOf(res);
     expect(events[0]).toEqual({ type: 'transfer-draft', toEmail: DANA, amount: 125_050 });
-    expect(textOf(events)).toBe('The draft is ready: check it on Send money and press Send.');
+    expect(wordsOf(events)).toBe('The draft is ready: check it on Send money and press Send.');
     expect(events.at(-1)).toEqual({ type: 'done' });
     expect(stateOf(h)).toEqual(before);
     expect(lookups).not.toHaveBeenCalled();
@@ -248,5 +276,151 @@ describe('[AI-2] transfer drafts', () => {
       expect(String(result.content)).toMatch(/^Error: The (amount must be|recipient must be)/);
     }
     expect(stateOf(h)).toEqual(before);
+  });
+});
+
+describe('[AI-3] the conversation kept per user', () => {
+  let replSet: MongoMemoryReplSet;
+  let client: mongo.MongoClient;
+  let databases = 0;
+  beforeAll(async () => {
+    replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, storageEngine: 'wiredTiger' },
+    });
+  }, 180_000);
+  afterEach(async () => {
+    await client?.close();
+  });
+  afterAll(async () => {
+    await replSet?.stop();
+  });
+  /** The saver over a new, empty database on the replica set, as the server builds it. */
+  async function mongoSaver(): Promise<BaseCheckpointSaver> {
+    client = new mongo.MongoClient(replSet.getUri(`assistant-${++databases}`));
+    await client.connect();
+    return conversationStore(client);
+  }
+
+  it('[AI-3] a second message continues the first in MongoDB, also after the assistant is built again', async () => {
+    const saver = await mongoSaver();
+    const { ask, model, restart } = await assistantApp(
+      [{ say: 'Hello Noa.' }, { say: 'Your balance is fine.' }],
+      { checkpointer: saver },
+    );
+
+    expect((await ask('Hi, I am Noa')).status).toBe(200);
+    expect((await ask('How is my balance?')).status).toBe(200);
+    const again = restart(
+      [{ say: 'You asked about your balance.' }],
+      await conversationStore(client),
+    );
+    expect((await ask('What did I ask?')).status).toBe(200);
+
+    const words = (messages: BaseMessage[] | undefined) =>
+      (messages ?? []).slice(1).map((message) => `${message.getType()}: ${textOf(message)}`);
+    expect(words(model.seen[1])).toEqual([
+      'human: Hi, I am Noa',
+      'ai: Hello Noa.',
+      'human: How is my balance?',
+    ]);
+    expect(words(again.seen[0])).toEqual([
+      'human: Hi, I am Noa',
+      'ai: Hello Noa.',
+      'human: How is my balance?',
+      'ai: Your balance is fine.',
+      'human: What did I ask?',
+    ]);
+  });
+
+  it("[AI-3] GET returns only the token user's questions and replies, another user gets none, DELETE starts over, and both need a token", async () => {
+    const saver = await mongoSaver();
+    const { h, ask, model, dana } = await assistantApp(
+      [
+        { call: [{ name: 'get_balance', args: {} }] },
+        { say: 'Your balance is ₪1,234.56.' },
+        { say: 'Hello again.' },
+      ],
+      { checkpointer: saver },
+    );
+    const noaToken = await tokenFor(h, (await h.users.findByEmail(NOA))!.id);
+    const get = (token?: string) => {
+      const req = request(h.app).get(CHAT);
+      return token ? req.set(bearer(token)) : req;
+    };
+    const forget = (token?: string) => {
+      const req = request(h.app).delete(CHAT);
+      return token ? req.set(bearer(token)) : req;
+    };
+
+    expect((await ask(QUESTION)).status).toBe(200);
+
+    const stored = await get(noaToken);
+    expect(stored.status).toBe(200);
+    expect(stored.body).toEqual({
+      messages: [
+        { role: 'user', content: QUESTION },
+        { role: 'assistant', content: 'Your balance is ₪1,234.56.' },
+      ],
+    });
+    expect((await get(dana.token)).body).toEqual({ messages: [] });
+    expect((await get()).status).toBe(401);
+    expect((await forget()).status).toBe(401);
+
+    const gone = await forget(noaToken);
+    expect(gone.status).toBe(204);
+    expect(gone.text).toBe('');
+    expect((await get(noaToken)).body).toEqual({ messages: [] });
+    expect((await ask('Hello?')).status).toBe(200);
+    expect(model.seen[2]?.slice(1).map((message) => textOf(message))).toEqual(['Hello?']);
+  });
+
+  it('[AI-3] with the fixed answers, GET answers an empty list and DELETE changes nothing', async () => {
+    const h = buildTestHarness();
+    const { token } = await account(h, NOA, 10_000);
+    const answer = await request(h.app)
+      .post(CHAT)
+      .set(bearer(token))
+      .send({ message: 'How do I send money?', history: [] });
+    expect(answer.status).toBe(200);
+
+    expect((await request(h.app).get(CHAT).set(bearer(token))).body).toEqual({ messages: [] });
+    expect((await request(h.app).delete(CHAT).set(bearer(token))).status).toBe(204);
+    expect((await request(h.app).get(CHAT).set(bearer(token))).body).toEqual({ messages: [] });
+  });
+
+  it('[AI-3] the model is shown the newest 20 earlier messages as plain words, from a question on, then this run in full', () => {
+    const earlier: BaseMessage[] = [];
+    for (let n = 1; n <= 15; n += 1) {
+      earlier.push(new HumanMessage(`question ${n}`), new AIMessage(`reply ${n}`));
+    }
+    earlier.push(
+      new HumanMessage('my balance?'),
+      new AIMessage({ content: '', tool_calls: [{ id: 't1', name: 'get_balance', args: {} }] }),
+      new ToolMessage({ content: '{"balance":"₪1.00"}', tool_call_id: 't1' }),
+      new AIMessage({
+        content: [
+          { type: 'thinking', thinking: '', signature: 'sig' },
+          { type: 'text', text: 'It is ₪1.00.' },
+        ],
+      }),
+    );
+    const thisRun = [
+      new HumanMessage('and now?'),
+      new AIMessage({ content: '', tool_calls: [{ id: 't2', name: 'get_balance', args: {} }] }),
+      new ToolMessage({ content: '{"balance":"₪2.00"}', tool_call_id: 't2' }),
+    ];
+
+    const input = modelInput([...earlier, ...thisRun], 'the rules');
+
+    expect(input[0]).toBeInstanceOf(SystemMessage);
+    const shown = input.slice(1, -thisRun.length);
+    expect(shown).toHaveLength(20);
+    expect(shown[0]?.getType()).toBe('human');
+    expect(shown.map((message) => textOf(message)).slice(-2)).toEqual([
+      'my balance?',
+      'It is ₪1.00.',
+    ]);
+    expect(shown.every((message) => typeof message.content === 'string')).toBe(true);
+    expect(input.slice(-thisRun.length)).toEqual(thisRun);
   });
 });

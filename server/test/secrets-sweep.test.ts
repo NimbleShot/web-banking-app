@@ -72,6 +72,8 @@ const OPERATIONS = {
   listTransactions: ['GET', TRANSACTIONS],
   createTransfer: ['POST', TRANSFERS],
   sendChatMessage: ['POST', CHAT],
+  getChatConversation: ['GET', CHAT],
+  deleteChatConversation: ['DELETE', CHAT],
 } as const;
 
 /**
@@ -401,6 +403,20 @@ async function flowSteps(): Promise<Omit<FlowRun, 'console'>> {
     200,
     () =>
       request(h.app).post(CHAT).set(bearer(danaToken)).send({ message: 'How do I send money?' }),
+    { authorization: true },
+  );
+  await step(
+    'getChatConversation: Dana loads her chat',
+    'getChatConversation',
+    200,
+    () => request(h.app).get(CHAT).set(bearer(danaToken)),
+    { authorization: true },
+  );
+  await step(
+    'deleteChatConversation: Dana starts the chat over',
+    'deleteChatConversation',
+    204,
+    () => request(h.app).delete(CHAT).set(bearer(danaToken)),
     { authorization: true },
   );
   expectFields(

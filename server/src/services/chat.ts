@@ -28,6 +28,13 @@ export type Replier = {
     signal: AbortSignal,
     asker?: Asker,
   ): AsyncIterable<ReplyPiece>;
+  /**
+   * The stored conversation of `asker`, oldest first (AI-3). Only the assistant keeps one; the
+   * others have none to give.
+   */
+  conversation?(asker: Asker): Promise<ChatTurn[]>;
+  /** Forgets the stored conversation of `asker`, so the next message starts a new one. */
+  forget?(asker: Asker): Promise<void>;
 };
 
 /**

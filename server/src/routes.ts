@@ -283,5 +283,18 @@ export function createRoutes(deps: RouteDeps): Router {
     res.end();
   });
 
+  // AI-3: the stored conversation, for the token's user only (docs/decisions/0020). Repliers that
+  // keep none answer an empty list, and forgetting changes nothing.
+  router.get('/api/v1/chat', async (_req, res) => {
+    const asker = { userId: authenticatedUserId(res) };
+    const messages = (await deps.replier.conversation?.(asker)) ?? [];
+    res.json({ messages } satisfies Schemas['ChatConversation']);
+  });
+
+  router.delete('/api/v1/chat', async (_req, res) => {
+    await deps.replier.forget?.({ userId: authenticatedUserId(res) });
+    res.status(204).end();
+  });
+
   return router;
 }

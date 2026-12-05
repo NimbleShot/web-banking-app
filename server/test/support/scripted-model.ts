@@ -1,6 +1,7 @@
 // A chat model that plays a script, one turn per call, for the assistant's tests (docs/decisions/
 // 0020). It keeps the messages of every call, so a test can see what the tools gave the model.
 // No call leaves the process.
+import type { CallbackManagerForLLMRun } from '@langchain/core/callbacks/manager';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
 import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
@@ -55,6 +56,9 @@ export class ScriptedChatModel extends BaseChatModel {
   override async *_streamResponseChunks(
     messages: BaseMessage[],
     options: this['ParsedCallOptions'],
+    // As real chat models do, each piece is also reported to the callbacks, which is how the
+    // graph's message stream sees the words while a node is still running.
+    runManager?: CallbackManagerForLLMRun,
   ): AsyncGenerator<ChatGenerationChunk> {
     this.seen.push([...messages]);
     const turn = this.turns[this.seen.length - 1];
@@ -81,9 +85,13 @@ export class ScriptedChatModel extends BaseChatModel {
     }
     if ('say' in turn) {
       for (const word of turn.say.split(/(?<= )/)) {
-        yield new ChatGenerationChunk({
+        const chunk = new ChatGenerationChunk({
           text: word,
           message: new AIMessageChunk({ content: word }),
+        });
+        yield chunk;
+        await runManager?.handleLLMNewToken(word, undefined, undefined, undefined, undefined, {
+          chunk,
         });
       }
       if (turn.thenFail) throw new ProviderError(this.echo);

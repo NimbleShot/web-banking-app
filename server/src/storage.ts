@@ -2,6 +2,7 @@
 // otherwise. The repository interfaces are the same either way (docs/decisions/0009).
 import type { Repositories } from './app';
 import { type AppConfig, ConfigError } from './config';
+import type { mongo } from 'mongoose';
 import { connectMongo } from './repositories/mongo/models';
 import { MongoPasswordResetRepository } from './repositories/mongo/password-resets';
 import { MongoPendingSignUpRepository } from './repositories/mongo/pending-sign-ups';
@@ -15,6 +16,11 @@ import { InMemoryUserRepository } from './repositories/users';
 export type Storage = {
   kind: 'mongodb' | 'memory';
   repositories: Repositories;
+  /**
+   * The open database client with MongoDB, for the assistant's conversations (AI-3); none in
+   * memory, where they are kept in memory too.
+   */
+  client?: mongo.MongoClient;
   /** Closes the database connection, if there is one. */
   close(): Promise<void>;
 };
@@ -46,6 +52,7 @@ export async function mongoStorage(uri: string): Promise<Storage> {
       passwordResets: new MongoPasswordResetRepository(connection, models),
       transactions: new MongoTransactionRepository(connection, models),
     },
+    client: connection.getClient(),
     close: () => connection.close(),
   };
 }
