@@ -16,11 +16,19 @@ async function main(): Promise<void> {
   // The refusals come before any connection: the mailer's (SEC-5.d), then the storage's.
   const mailer = createMailer(config);
   const storage = await openStorage(config);
-  const replier = await buildReplier(config, logger, {
-    repositories: storage.repositories,
-    clock: systemClock,
-    ...(storage.client && { client: storage.client }),
-  });
+  let replier: Awaited<ReturnType<typeof buildReplier>>;
+  try {
+    replier = await buildReplier(config, logger, {
+      repositories: storage.repositories,
+      clock: systemClock,
+      ...(storage.client && { client: storage.client }),
+    });
+  } catch (error) {
+    // The assistant's conversation store may fail to set up; the connection must not keep the
+    // process alive after it.
+    await storage.close();
+    throw error;
+  }
   // One token service for the routes and the live connection, which shares the API's port
   // (docs/decisions/0018).
   const tokens = createTokenService({ secret: config.jwtSecret, clock: systemClock });
