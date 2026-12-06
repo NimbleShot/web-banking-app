@@ -53,6 +53,10 @@ Ask for a password reset. We will email you a 6-digit passcode, which you use to
 
 Enter the recipient's email address and the amount. The recipient must also be a Parsec Bank customer. The amount must be positive, with at most 2 decimal places. The smallest transfer is ₪0.01 and the largest is ₪1,000,000. You can't send more than your balance, and you can't send money to your own account.
 
+### Does it cost anything to send money?
+
+No. Sending money is free, whatever the amount: Parsec Bank charges no transfer fees. The Fee Schedule lists every service, and all of them are free.
+
 ### Can I cancel or reverse a transfer?
 
 No. Transfers are instant and final. A completed transfer can't be cancelled or reversed in the app. Each transfer also carries a one-time key, so a request sent twice moves the money only once.

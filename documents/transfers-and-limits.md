@@ -16,6 +16,8 @@ You can send money to another Parsec Bank customer from the Send money form. To 
 - the recipient's email address, which must belong to an existing Parsec Bank account
 - the amount, in Israeli new shekels (₪)
 
+Sending money is free. Parsec Bank charges no transfer fees, whatever the amount (see the Fee Schedule).
+
 Parsec Bank accounts hold only ILS, so every transfer is in ₪. The money moved is demo money. Nothing can be deposited, withdrawn or paid out, and transfers only move balances between Parsec Bank accounts.
 
 If you use the banking assistant, it can prepare a transfer draft that fills in the Send money form. It cannot send money for you. Check the form and press Send yourself.
