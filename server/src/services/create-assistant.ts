@@ -12,6 +12,9 @@ import { createAssistantReplier, RUN_TIMEOUT_MS } from './assistant';
 import { startTracing } from './tracing';
 import type { Replier } from './chat';
 
+/** The provider's own API. */
+export const ANTHROPIC_API_URL = 'https://api.anthropic.com';
+
 /** Room for the model's thinking as well as its words (thinking counts toward the cap). */
 export const ASSISTANT_MAX_TOKENS = 4096;
 
@@ -23,13 +26,36 @@ export type AssistantStorage = {
 };
 
 /**
+ * The saver, keeping only each conversation's newest checkpoint (AI-3). A run continues from it
+ * and GET reads it; every older one is a full copy of the history that nothing reads, so keeping
+ * them would grow a conversation's storage with the square of its length.
+ */
+class NewestCheckpointSaver extends MongoDBSaver {
+  override async put(...args: Parameters<MongoDBSaver['put']>) {
+    const saved = await super.put(...args);
+    const { thread_id, checkpoint_ns = '', checkpoint_id } = saved.configurable ?? {};
+    // Checkpoint ids sort by time: the saver itself finds the newest by this order.
+    const older = { thread_id, checkpoint_ns, checkpoint_id: { $lt: checkpoint_id } };
+    await Promise.all([
+      this.db.collection(this.checkpointCollectionName).deleteMany(older),
+      this.db.collection(this.checkpointWritesCollectionName).deleteMany(older),
+    ]);
+    return saved;
+  }
+}
+
+/**
  * The conversations' store (AI-3): MongoDB's `checkpoints` collections beside the app's own, or
  * memory. The saver is typed for its own 6.x driver; the app's 7.x client serves the same calls.
+ * Its indexes are made at start-up; one that can't be made stops the start.
  */
 export async function conversationStore(client: mongo.MongoClient | undefined) {
   if (!client) return new MemorySaver();
-  const saver = new MongoDBSaver({ client: client as unknown as never });
-  await saver.setup();
+  const saver = new NewestCheckpointSaver({ client: client as unknown as never });
+  const failures = await saver.setup();
+  if (failures.length > 0) {
+    throw new AggregateError(failures, 'The conversation store could not make its indexes');
+  }
   return saver;
 }
 
@@ -45,6 +71,8 @@ export async function createAssistant(
   const model = new ChatAnthropic({
     model: config.assistant.model,
     apiKey: config.assistant.apiKey,
+    // Named, so no ANTHROPIC_* environment variable can send the key elsewhere.
+    anthropicApiUrl: ANTHROPIC_API_URL,
     maxTokens: ASSISTANT_MAX_TOKENS,
     maxRetries: 0,
     clientOptions: { timeout: RUN_TIMEOUT_MS },

@@ -173,8 +173,9 @@ export function createAssistantReplier(deps: AssistantDeps): Replier {
             configurable: { thread_id: threadOf(asker) },
             streamMode: 'messages',
             signal: AbortSignal.any([signal, timedOut]),
-            // Each model round is two steps (model, then tools): this allows MAX_MODEL_ROUNDS.
-            recursionLimit: 2 * MAX_MODEL_ROUNDS,
+            // Each model round is a model step and a tools step: 11 steps allow MAX_MODEL_ROUNDS
+            // and stop before the tools of the last round, whose results no model would read.
+            recursionLimit: 2 * MAX_MODEL_ROUNDS - 1,
             runName: 'banking-assistant',
             ...(deps.tracing && { callbacks: deps.tracing.handlersFor(asker) }),
           },

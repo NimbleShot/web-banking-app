@@ -110,6 +110,7 @@ function originProblem(
   value: string,
   example: string,
   nodeEnv: string,
+  { showValue = true }: { showValue?: boolean } = {},
 ): string | undefined {
   let url: URL | undefined;
   try {
@@ -118,7 +119,8 @@ function originProblem(
     url = undefined;
   }
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin !== value) {
-    return `${name} must be an http(s) origin with no path, such as ${example} (got "${value}")`;
+    const got = showValue ? ` (got "${value}")` : '';
+    return `${name} must be an http(s) origin with no path, such as ${example}${got}`;
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (nodeEnv === 'production' && url.protocol !== 'https:' && !loopback) {
@@ -297,7 +299,10 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   }
   if (publicKey !== undefined && secretKey !== undefined) {
     const baseUrl = (read('LANGFUSE_BASE_URL') ?? LANGFUSE_BASE_URL).replace(/\/$/, '');
-    const urlProblem = originProblem('LANGFUSE_BASE_URL', baseUrl, LANGFUSE_BASE_URL, nodeEnv);
+    // The value isn't shown: an address with credentials in it would print them.
+    const urlProblem = originProblem('LANGFUSE_BASE_URL', baseUrl, LANGFUSE_BASE_URL, nodeEnv, {
+      showValue: false,
+    });
     if (urlProblem) problems.push(urlProblem);
     else tracing = { publicKey, secretKey, baseUrl };
   }

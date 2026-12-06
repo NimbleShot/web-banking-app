@@ -48,7 +48,8 @@ function fieldErrors(failure: Failure): Errors | null {
 
 export function Transfer() {
   const navigate = useNavigate();
-  const draft = draftFrom(useLocation().state);
+  const location = useLocation();
+  const draft = draftFrom(location.state);
   const endIfExpired = useSessionEnd();
   const onScreen = useOnScreen();
   // Set before the request starts, so a double click can never send the money twice.
@@ -59,6 +60,18 @@ export function Transfer() {
   const [to, setTo] = useState(draft?.toEmail ?? '');
   const [amount, setAmount] = useState(draft?.amount ?? '');
   const [errors, setErrors] = useState<Errors>({});
+  // AI-2: the chat sits on this screen too, so a draft can arrive while it shows; the initial
+  // values above only apply when it opens. A new navigation with a draft fills both fields, and
+  // the rest of the screen (a transfer whose answer was lost, above all) stays as it is.
+  const [seenNavigation, setSeenNavigation] = useState(location.key);
+  if (seenNavigation !== location.key) {
+    setSeenNavigation(location.key);
+    if (draft) {
+      setTo(draft.toEmail);
+      setAmount(draft.amount);
+      setErrors({});
+    }
+  }
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState(false);
   const typed = checkAmount(amount);

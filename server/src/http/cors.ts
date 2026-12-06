@@ -18,7 +18,8 @@ import type { RequestHandler } from 'express';
 export function corsForFrontEnd(origin: string): RequestHandler {
   const allow = cors({
     origin: [origin],
-    methods: ['GET', 'POST'],
+    // DELETE: the chat's Start over (docs/decisions/0020).
+    methods: ['GET', 'POST', 'DELETE'],
     allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key'],
     exposedHeaders: ['Retry-After'],
   });

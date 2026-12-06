@@ -12,7 +12,7 @@ import {
 import { type BaseCheckpointSaver, MemorySaver } from '@langchain/langgraph';
 import request from 'supertest';
 import type { components } from '../../api/generated/schema';
-import { ConfigError, loadConfig } from '../src/config';
+import { ConfigError, DEV_CORS_ORIGIN, loadConfig } from '../src/config';
 import { createLogger } from '../src/logger';
 import {
   createAssistantReplier,
@@ -30,7 +30,7 @@ import {
 } from '@opentelemetry/sdk-trace-node';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { mongo } from 'mongoose';
-import { shekels } from '../src/services/assistant-tools';
+import { parseShekels, shekels } from '../src/services/assistant-tools';
 import { cannedReplier } from '../src/services/chat';
 import { buildReplier } from '../src/services/create-replier';
 import type { Replier } from '../src/services/chat';
@@ -271,6 +271,9 @@ describe('[AI-2] transfer drafts', () => {
       { toEmail: DANA, amount: '1.234' },
       { toEmail: DANA, amount: '1000000.01' },
       { toEmail: DANA, amount: 'a lot' },
+      // A decimal comma, never read as a thousands separator (that would draft ₪1,250.00).
+      { toEmail: DANA, amount: '12,50' },
+      { toEmail: DANA, amount: '1,25,000' },
       { toEmail: 'dana at example', amount: '5' },
     ];
     const { h, ask, model } = await assistantApp([
@@ -290,6 +293,13 @@ describe('[AI-2] transfer drafts', () => {
       expect(String(result.content)).toMatch(/^Error: The (amount must be|recipient must be)/);
     }
     expect(stateOf(h)).toEqual(before);
+  });
+
+  it('[AI-2] amounts with thousands commas, a ₪ sign or spaces are read as written', () => {
+    expect(parseShekels('1,250.50')).toBe(125_050);
+    expect(parseShekels('₪ 1,000,000')).toBe(100_000_000);
+    expect(parseShekels('25.5')).toBe(2_550);
+    expect(parseShekels('12,50')).toBeUndefined();
   });
 });
 
@@ -317,13 +327,16 @@ describe('[AI-3] the conversation kept per user', () => {
 
   it('[AI-3] a second message continues the first in MongoDB, also after the assistant is built again', async () => {
     const saver = await mongoSaver();
-    const { ask, model, restart } = await assistantApp(
+    const { h, ask, model, restart } = await assistantApp(
       [{ say: 'Hello Noa.' }, { say: 'Your balance is fine.' }],
       { checkpointer: saver },
     );
 
     expect((await ask('Hi, I am Noa')).status).toBe(200);
     expect((await ask('How is my balance?')).status).toBe(200);
+    // Each step saves a full copy of the history; only the newest is kept.
+    const thread = { thread_id: `user:${(await h.users.findByEmail(NOA))!.id}` };
+    expect(await client.db().collection('checkpoints').countDocuments(thread)).toBe(1);
     const again = restart(
       [{ say: 'You asked about your balance.' }],
       await conversationStore(client),
@@ -386,6 +399,20 @@ describe('[AI-3] the conversation kept per user', () => {
     expect((await get(noaToken)).body).toEqual({ messages: [] });
     expect((await ask('Hello?')).status).toBe(200);
     expect(model.seen[2]?.slice(1).map((message) => textOf(message))).toEqual(['Hello?']);
+  });
+
+  it("[AI-3] the page's origin may send DELETE, so Start over works across origins", async () => {
+    const h = buildTestHarness();
+    const res = await request(h.app)
+      .options(CHAT)
+      .set('Origin', DEV_CORS_ORIGIN)
+      .set('Access-Control-Request-Method', 'DELETE')
+      .set('Access-Control-Request-Headers', 'authorization');
+
+    expect(res.status).toBeGreaterThanOrEqual(200);
+    expect(res.status).toBeLessThan(300);
+    expect(res.headers['access-control-allow-origin']).toBe(DEV_CORS_ORIGIN);
+    expect(res.headers['access-control-allow-methods']).toMatch(/\bDELETE\b/);
   });
 
   it('[AI-3] with the fixed answers, GET answers an empty list and DELETE changes nothing', async () => {
@@ -530,5 +557,6 @@ describe('[AI-4] traces of the assistant runs', () => {
       'config',
     );
     expect(lines.join('')).not.toContain(SETTINGS.secretKey);
+    expect(lines.join('')).not.toContain(KEY);
   });
 });

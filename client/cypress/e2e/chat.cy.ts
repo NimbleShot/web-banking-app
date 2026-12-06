@@ -137,4 +137,29 @@ describe('help chat', () => {
       cy.get('@transfer').should('not.have.been.called');
     });
   });
+
+  it('[AI-2] a draft opened on Send money itself replaces what the fields held', () => {
+    tokenOf().then((token: string) => {
+      visitSignedIn('/transfer', token);
+      cy.intercept('POST', '/api/v1/transfers', cy.spy().as('transfer'));
+      cy.get('#transfer-to').type('omer@example.com');
+      cy.get('#transfer-amount').type('5');
+      cy.intercept('POST', CHAT, {
+        statusCode: 200,
+        headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+        body:
+          'data: {"type":"transfer-draft","toEmail":"dana@example.com","amount":25050}\n\n' +
+          'data: {"type":"done"}\n\n',
+      });
+      cy.get('.chat-toggle').click();
+      ask('Send Dana 250.50');
+
+      cy.get('.chat-draft').click();
+
+      cy.get('.chat-panel').should('not.exist');
+      cy.get('#transfer-to').should('have.value', 'dana@example.com');
+      cy.get('#transfer-amount').should('have.value', '250.50');
+      cy.get('@transfer').should('not.have.been.called');
+    });
+  });
 });

@@ -19,13 +19,16 @@ export function shekels(agorot: number): string {
 
 /**
  * Agorot from an amount the model wrote: digits with at most two decimals, an optional ₪ and
- * thousands commas. Undefined unless it is a positive amount a transfer may carry.
+ * commas between thousands only. A comma anywhere else ("12,50", a decimal comma) is refused,
+ * not read as a thousands separator, which would draft a sum 100 times too large. Undefined
+ * unless it is a positive amount a transfer may carry.
  */
 export function parseShekels(text: string): number | undefined {
-  const plain = text.replace(/[₪,\s]/g, '');
-  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(plain);
+  const plain = text.replace(/[₪\s]/g, '');
+  const match = /^(\d{1,3}(?:,\d{3})+|\d{1,7})(?:\.(\d{1,2}))?$/.exec(plain);
   if (!match) return undefined;
-  const agorot = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  const shekels = Number(match[1]!.replace(/,/g, ''));
+  const agorot = shekels * 100 + Number((match[2] ?? '').padEnd(2, '0'));
   return agorot >= 1 && agorot <= MAX_TRANSFER_AGOROT ? agorot : undefined;
 }
 
