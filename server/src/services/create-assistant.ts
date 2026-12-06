@@ -9,7 +9,7 @@ import type { Repositories } from '../app';
 import type { Clock } from '../clock';
 import { type AppConfig, ConfigError } from '../config';
 import { createAssistantReplier, RUN_TIMEOUT_MS } from './assistant';
-import { startTracing } from './tracing';
+import type { Tracing } from './tracing';
 import type { Replier } from './chat';
 
 /** The provider's own API. */
@@ -23,6 +23,8 @@ export type AssistantStorage = {
   clock: Clock;
   /** With MongoDB, conversations are saved there; without it, in memory. */
   client?: mongo.MongoClient;
+  /** Langfuse tracing (AI-4), started once by the server when configured. */
+  tracing?: Tracing;
 };
 
 /**
@@ -60,7 +62,7 @@ export async function conversationStore(client: mongo.MongoClient | undefined) {
 }
 
 export async function createAssistant(
-  config: Pick<AppConfig, 'assistant' | 'tracing'>,
+  config: Pick<AppConfig, 'assistant'>,
   logger: Logger,
   deps: AssistantStorage,
 ): Promise<Replier> {
@@ -80,7 +82,8 @@ export async function createAssistant(
   return createAssistantReplier({
     model,
     checkpointer: await conversationStore(deps.client),
-    ...(config.tracing && { tracing: startTracing(config.tracing) }),
+    // Started once by the server and shared with the document bot (docs/decisions/0021).
+    ...(deps.tracing && { tracing: deps.tracing }),
     users: deps.repositories.users,
     transactions: deps.repositories.transactions,
     clock: deps.clock,

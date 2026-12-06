@@ -30,6 +30,8 @@ Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged p
    | `parsec-bank-api` | `LLM_MODEL` | the model's name at its provider |
    | `parsec-bank-api` | `LLM_API_KEY` | the provider's API key (set a spending limit on the account) |
    | `parsec-bank-api` | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | the Langfuse project's keys, both or neither (docs/decisions/0020) |
+   | `parsec-bank-api` | `EMBEDDING_MODEL`, `EMBEDDING_API_KEY` | the embedding model `documents/index.json` was built with, and its service's key (set a spending limit on the account; docs/decisions/0021) |
+   | `parsec-bank-api` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | the bot's token from @BotFather and a generated secret, both or neither; after the deploy, point Telegram at the service with `npm run telegram:webhook -w server -- set https://<the web service's address>` |
    | `parsec-bank` | `VITE_API_URL` | `https://parsec-bank-api.onrender.com` (the web service's address) |
 
    The two addresses are `https://<service name>.onrender.com` unless the name was taken, in

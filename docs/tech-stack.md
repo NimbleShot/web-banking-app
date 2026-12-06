@@ -55,6 +55,7 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `@langfuse/langchain` | runtime | 6.2.0 (exact) | server | P09 | The callback that turns each assistant run into a Langfuse trace ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4) |
 | `@langfuse/otel` | runtime | 6.2.0 (exact) | server | P09 | Exports the trace spans to Langfuse Cloud, only when both keys are set ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4). Its peers (`@opentelemetry/core`, `sdk-trace-base`, the OTLP exporter below 0.300) come with it |
 | `@opentelemetry/api` | runtime | 1.9.1 (exact) | server | P09 | The tracing API the Langfuse packages share. 1.10 is too new for `@opentelemetry/core` 2.12, which wants below 1.10 |
+| `grammy` | runtime | 1.48.0 (exact) | server | P14 | The Telegram bot that answers from the public documents ([ADR-0021](decisions/0021-public-documents-searched-by-meaning.md), RAG-3): handles the webhook's updates, polls locally, and lets tests catch every call to Telegram with an API transformer. Brings `node-fetch` 2 |
 | `@opentelemetry/sdk-trace-node` | runtime | 2.12.0 (exact) | server | P09 | The tracer provider that carries the Langfuse span processor ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4). Not `@opentelemetry/sdk-node` 0.302, which is outside `@langfuse/otel`'s peer range |
 | `mongodb-memory-server` | dev | ^11.3 (11.3.0) | server | P03 | A throwaway MongoDB replica set for the Mongo tests and `test:api` (transactions need a replica set) |
 | `mongod` | system | 8.2.6 (`mongodb-memory-server`'s default) | — | P03 | Downloaded on first use (~120 MB) into `~/.cache/mongodb-binaries`, locally and on the CI runner |
@@ -245,6 +246,13 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
     not through the values it yields: a test chat model must call
     `runManager.handleLLMNewToken(…, { chunk })` per piece, as real ones do, or no words stream.
     Checked 2026-12-06 (LangGraph 1.7).
+25. Langfuse's LangChain handler records a `BaseRetriever` run as a plain span named after the
+    retriever's class (the query as input, the documents with their metadata as output), not as
+    an observation of type `retriever`. Name the class for what it searches. Checked 2026-12-06
+    (Langfuse 6.2).
+26. grammY's `bot.start()` (long polling) deletes the bot's webhook first, so polling from a laptop
+    silently cuts a deployed bot off; check `getWebhookInfo()` before starting. Checked
+    2026-12-06 (grammY 1.48).
 
 ## Sources for these claims
 

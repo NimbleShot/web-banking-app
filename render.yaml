@@ -52,6 +52,19 @@ services:
         sync: false
       - key: LANGFUSE_SECRET_KEY
         sync: false
+      # The public document search and its Telegram bot (docs/decisions/0021). The index is in the
+      # repository; a key for the embedding model it was built with must be set, else the server
+      # refuses to start. The Telegram pair: both or neither.
+      - key: DOCUMENT_SEARCH
+        value: 'on'
+      - key: EMBEDDING_MODEL
+        sync: false
+      - key: EMBEDDING_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
       # The test tools' binaries are not needed to build or run.
       - key: CYPRESS_INSTALL_BINARY
         value: '0'

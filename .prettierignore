@@ -8,3 +8,7 @@
 # generated or tool-owned
 api/generated/
 package-lock.json
+
+# Written by `npm run ingest:documents -w server` (vectors, one long line each).
+documents/index.json
+documents/golden.json
