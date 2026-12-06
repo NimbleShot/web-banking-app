@@ -5,12 +5,36 @@ import type { components } from '../../../api/generated/schema';
 /** One message of the conversation: the user's or the chat's, never an instruction. */
 export type ChatTurn = components['schemas']['ChatMessage'];
 
+/**
+ * A transfer the assistant prepared for the user to review and send on the send-money screen
+ * (AI-2, docs/decisions/0020). Nothing was sent and nobody was looked up.
+ */
+export type TransferDraft = { type: 'transfer-draft'; toEmail: string; amount: number };
+
+/** One piece of a reply: text in order, or a transfer draft. */
+export type ReplyPiece = string | TransferDraft;
+
+/** Who asked: always the token's user, never anything from the request's body. */
+export type Asker = { userId: string };
+
 export type Replier = {
   /**
-   * The reply to the conversation's last message, in pieces of text, in order. `signal` aborts
-   * when the client has gone, so a replier stops work nobody will read.
+   * The reply to the conversation's last message, in pieces, in order. `signal` aborts when the
+   * client has gone, so a replier stops work nobody will read. The fixed answers and the model
+   * service ignore `asker`; the assistant reads that user's account and nobody else's.
    */
-  reply(conversation: readonly ChatTurn[], signal: AbortSignal): AsyncIterable<string>;
+  reply(
+    conversation: readonly ChatTurn[],
+    signal: AbortSignal,
+    asker?: Asker,
+  ): AsyncIterable<ReplyPiece>;
+  /**
+   * The stored conversation of `asker`, oldest first (AI-3). Only the assistant keeps one; the
+   * others have none to give.
+   */
+  conversation?(asker: Asker): Promise<ChatTurn[]>;
+  /** Forgets the stored conversation of `asker`, so the next message starts a new one. */
+  forget?(asker: Asker): Promise<void>;
 };
 
 /**

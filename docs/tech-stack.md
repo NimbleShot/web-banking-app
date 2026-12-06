@@ -48,6 +48,14 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `socket.io` | runtime | ^4.8 (4.8.4) | server | P07 | Live notifications on the API's port: the access token in the handshake, one room per user ([ADR-0018](decisions/0018-live-transfer-notifications.md), RT-1, RT-2) |
 | `socket.io-client` | dev | ^4.8 (4.8.4) | server | P07 | Connects to a real server in the live-connection tests, as the page does |
 | `openai` | runtime | ^7.65 (7.65.0) | server | P08 | The help chat's model replies over the Chat Completions protocol, streamed, with `CHAT_REPLIER=llm` ([ADR-0019](decisions/0019-chat-streamed-replies-from-a-replaceable-replier.md), CB-2). No dependencies of its own; its peers are optional. The key and address are always passed, so it never reads `OPENAI_*` variables |
+| `@langchain/core` | runtime | 1.5.2 (exact) | server | P09 | The assistant's messages, tools (`tool()` with a JSON Schema, no Zod) and chat-model base ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-1). Pinned exactly: the LangChain packages move weekly. Brings `langsmith`, which stays off: no `LANGSMITH_*` variable is set |
+| `@langchain/langgraph` | runtime | 1.7.7 (exact) | server | P09 | The assistant's graph: a model node, a tools node and the edge between them ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-3) |
+| `@langchain/anthropic` | runtime | 1.6.7 (exact) | server | P09 | The assistant's model at the provider's own API with `CHAT_REPLIER=assistant` ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-1). The key and model are always passed; brings `@anthropic-ai/sdk` |
+| `@langchain/langgraph-checkpoint-mongodb` | runtime | 1.5.2 (exact) | server | P09 | Stores each user's conversation after every step ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-3). Brings its own `mongodb` 6 driver; it is handed the app's 7.x client, which it uses unchanged |
+| `@langfuse/langchain` | runtime | 6.2.0 (exact) | server | P09 | The callback that turns each assistant run into a Langfuse trace ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4) |
+| `@langfuse/otel` | runtime | 6.2.0 (exact) | server | P09 | Exports the trace spans to Langfuse Cloud, only when both keys are set ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4). Its peers (`@opentelemetry/core`, `sdk-trace-base`, the OTLP exporter below 0.300) come with it |
+| `@opentelemetry/api` | runtime | 1.9.1 (exact) | server | P09 | The tracing API the Langfuse packages share. 1.10 is too new for `@opentelemetry/core` 2.12, which wants below 1.10 |
+| `@opentelemetry/sdk-trace-node` | runtime | 2.12.0 (exact) | server | P09 | The tracer provider that carries the Langfuse span processor ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4). Not `@opentelemetry/sdk-node` 0.302, which is outside `@langfuse/otel`'s peer range |
 | `mongodb-memory-server` | dev | ^11.3 (11.3.0) | server | P03 | A throwaway MongoDB replica set for the Mongo tests and `test:api` (transactions need a replica set) |
 | `mongod` | system | 8.2.6 (`mongodb-memory-server`'s default) | — | P03 | Downloaded on first use (~120 MB) into `~/.cache/mongodb-binaries`, locally and on the CI runner |
 | `react` | runtime | ^19.3 (19.3.1) | client | P05 | The UI library |
@@ -152,7 +160,7 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 | Piece | Choice | Version | Notes |
 |-------|--------|---------|-------|
 | LLM API | **The `openai` package** (fixed), against any service that speaks its Chat Completions protocol | `openai` 7.65 | Phase 8: Chat Completions, streamed, with the help chat's instructions as the system message ([ADR-0019](decisions/0019-chat-streamed-replies-from-a-replaceable-replier.md)). The service's address, the model and the key are settings (`LLM_API_URL`, `LLM_MODEL`, `LLM_API_KEY`), never code. Choose a current small, cheap model at the service; names change too often to pin here |
-| Agent framework | **LangGraph.js** (fixed) + **LangChain.js** | `@langchain/langgraph` 1.7, `langchain` 1.6, `@langchain/openai` 1.8 | Both are 1.x (stable since late 2025). Many tutorials still show pre-1.0 APIs such as `createReactAgent`. Today's shortcut is `createAgent` from `langchain`, which runs on LangGraph. Building the graph by hand (`StateGraph`) teaches more |
+| Agent framework | **LangGraph.js** (fixed) + **LangChain.js** | `@langchain/langgraph` 1.7, `@langchain/core` 1.5, `@langchain/anthropic` 1.6 | Both are 1.x (stable since late 2025). Many tutorials still show pre-1.0 APIs such as `createReactAgent`. Today's shortcut is `createAgent` from `langchain`, which runs on LangGraph. Building the graph by hand (`StateGraph`) teaches more |
 | Memory | `@langchain/langgraph-checkpoint-mongodb` (`MongoDBSaver`) | 1.5 | Saves the conversation state in your own Mongo, keyed by `thread_id`. This is what the two LangGraph questions on the worksheet are about |
 | Observability | **Langfuse** (fixed) | `@langfuse/tracing` + `@langfuse/otel` + `@langfuse/langchain` 6.1 | The current SDK is built on OpenTelemetry. Register `LangfuseSpanProcessor` in a NodeSDK, then pass `CallbackHandler` to the graph. **The plain `langfuse` package is the legacy v3 SDK (3.39)**: don't install it. Langfuse Cloud has a free tier |
 
@@ -228,6 +236,15 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 22. Vite inlines assets under 4 KB as `data:` URIs, small font subsets included, which a CSP of
     `font-src 'self'` blocks → `build.assetsInlineLimit: 0`. Cypress keeps a page's `<meta>` CSP
     working (38/38 specs passed with one). Checked 2026-11-25 (Vite 8).
+23. `@langfuse/langchain`'s handler passes the trace's user and session through the OpenTelemetry
+    context, and `LangfuseSpanProcessor` writes them onto each span as it starts. So the tracer
+    provider needs `register()` (it installs the async context manager;
+    `trace.setGlobalTracerProvider` alone loses them), and a test swaps only the processor's
+    `exporter` (an `InMemorySpanExporter`), never the processor. Checked 2026-12-06 (Langfuse 6.2).
+24. A LangGraph graph run with `streamMode: 'messages'` sees a model's words through its callbacks,
+    not through the values it yields: a test chat model must call
+    `runManager.handleLLMNewToken(…, { chunk })` per piece, as real ones do, or no words stream.
+    Checked 2026-12-06 (LangGraph 1.7).
 
 ## Sources for these claims
 

@@ -55,3 +55,8 @@ export function formatWhen(iso: string, now: Date): string {
   else day = DAY_AND_YEAR.format(date);
   return `${day}, ${TIME.format(date)}`;
 }
+
+/** `1250.50` from agorot, as the send-money form takes it: no sign, no thousands commas. */
+export function formAmount(agorot: number): string {
+  return `${Math.floor(agorot / 100)}.${String(agorot % 100).padStart(2, '0')}`;
+}

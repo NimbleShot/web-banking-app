@@ -5,9 +5,14 @@ import type { Failure } from '../api/outcome';
 
 type ChatMessage = components['schemas']['ChatMessage'];
 
+/** A transfer the assistant prepared (AI-2): the user reviews and sends it on Send money. */
+export type TransferDraft = { toEmail: string; amount: number };
+
 export type ChatEntry = ChatMessage & {
   /** `streaming` while the reply comes in; `cut` when it stopped before its end. */
   state: 'done' | 'streaming' | 'cut';
+  /** On a reply: the transfer it prepared, if any. */
+  draft?: TransferDraft;
 };
 
 /** The contract's limits on the history a question carries (ChatRequest). */
@@ -26,6 +31,11 @@ export function historyFor(entries: readonly ChatEntry[]): ChatMessage[] {
     .filter((entry) => entry.state !== 'streaming' && entry.content.trim() !== '')
     .slice(-HISTORY_MESSAGES)
     .map(({ role, content }) => ({ role, content: content.slice(0, HISTORY_ENTRY_CHARACTERS) }));
+}
+
+/** AI-3: the stored conversation as the panel shows it; every message in it is finished. */
+export function entriesFrom(messages: readonly ChatMessage[]): ChatEntry[] {
+  return messages.map(({ role, content }) => ({ role, content, state: 'done' }));
 }
 
 export const CHAT_UNAVAILABLE_MESSAGE =

@@ -224,13 +224,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The signed-in user's stored conversation
+         * @description With the assistant (docs/decisions/0020), the server keeps one conversation per user,
+         *     keyed by the token's user only, and this returns its messages, oldest first: the user's
+         *     questions and the assistant's replies, each cut to 2,000 characters. The fixed answers and
+         *     the model service keep none, so for them the list is empty.
+         */
+        get: operations["getChatConversation"];
         put?: never;
         /**
          * Ask the help chat
          * @description Answers the signed-in user's `message`, given the visit's earlier messages in `history`,
-         *     oldest first. The server keeps no conversation: the client sends it each time. The answer
-         *     covers general banking and how to use this app; it never sees account data.
+         *     oldest first. The fixed answers and the model service keep no conversation: the client
+         *     sends it each time. The answer
+         *     covers general banking and how to use this app. The fixed answers and the model service
+         *     never see account data. The assistant (docs/decisions/0020) reads the signed-in user's own
+         *     balance and transactions through tools that take no user, and may send a
+         *     `transfer-draft` event: a transfer for the user to review and send on the send-money
+         *     screen. Nothing is sent by the chat. The assistant keeps the conversation itself
+         *     (`getChatConversation`) and reads `history` from it, not from the request.
          *
          *     The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one
          *     `data:` line holding a `ChatEvent` as JSON, then a blank line: `delta` events carry the
@@ -248,7 +261,12 @@ export interface paths {
          *     Each account may send 30 messages an hour (docs/decisions/0019).
          */
         post: operations["sendChatMessage"];
-        delete?: never;
+        /**
+         * Start the conversation over
+         * @description Forgets the signed-in user's stored conversation, so the next message starts a new one.
+         *     With no stored conversation it changes nothing.
+         */
+        delete: operations["deleteChatConversation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -393,6 +411,10 @@ export interface components {
             role: "user" | "assistant";
             content: string;
         };
+        ChatConversation: {
+            /** @description Oldest first. */
+            messages: components["schemas"]["ChatMessage"][];
+        };
         /** @description One event of the chat's stream. */
         ChatEvent: {
             /** @constant */
@@ -410,6 +432,19 @@ export interface components {
              * @constant
              */
             code: "CHAT_UNAVAILABLE";
+        } | {
+            /** @constant */
+            type: "transfer-draft";
+            /**
+             * Format: email
+             * @description The recipient, as the user named them. Nobody was looked up.
+             */
+            toEmail: string;
+            /**
+             * @description Agorot. A draft only: the page fills the send-money form with it, and money moves
+             *     only when the user sends that form (docs/decisions/0020).
+             */
+            amount: number;
         };
         /**
          * @description The error catalogue. Clients branch on `code`, never on `title` or `detail`.
@@ -774,6 +809,28 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    getChatConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored conversation; empty when there is none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatConversation"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     sendChatMessage: {
         parameters: {
             query?: never;
@@ -809,6 +866,26 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    deleteChatConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["InternalError"];
         };
     };
 }

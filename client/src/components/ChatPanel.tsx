@@ -1,5 +1,8 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useChat } from '../chat/chat';
+import { draftState } from '../chat/draft';
+import { formatBalance } from '../format';
 import { QUESTION_CHARACTERS } from '../chat/conversation';
 import { GlassCard } from './GlassCard';
 import { ChatIcon, SendIcon } from './icons';
@@ -10,6 +13,7 @@ import { ChatIcon, SendIcon } from './icons';
  */
 export function ChatPanel() {
   const chat = useChat();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState('');
   const root = useRef<HTMLDivElement>(null);
@@ -64,9 +68,21 @@ export function ChatPanel() {
       {open && (
         <div id={panelId} className="chat-panel">
           <GlassCard className="chat-card" labelledBy={titleId}>
-            <h2 id={titleId} className="tx-title">
-              Help chat
-            </h2>
+            <div className="chat-head">
+              <h2 id={titleId} className="tx-title">
+                Help chat
+              </h2>
+              {chat.entries.length > 0 && (
+                <button
+                  type="button"
+                  className="chat-start-over"
+                  disabled={busy}
+                  onClick={() => void chat.startOver()}
+                >
+                  Start over
+                </button>
+              )}
+            </div>
             <ol ref={log} className="chat-log" aria-live="polite" aria-busy={busy}>
               {chat.entries.length === 0 && (
                 <li className="chat-hint">
@@ -85,6 +101,19 @@ export function ChatPanel() {
                   {entry.content}
                   {entry.state === 'streaming' && (
                     <span className="chat-caret" aria-hidden="true" />
+                  )}
+                  {entry.draft && (
+                    <button
+                      type="button"
+                      className="chat-draft"
+                      onClick={() => {
+                        setOpen(false);
+                        void navigate('/transfer', { state: draftState(entry.draft!) });
+                      }}
+                    >
+                      Review on Send money: ₪{formatBalance(entry.draft.amount)} to{' '}
+                      {entry.draft.toEmail}
+                    </button>
                   )}
                 </li>
               ))}

@@ -6,6 +6,7 @@ import {
   CHAT_UNAVAILABLE_MESSAGE,
   type ChatEntry,
   chatFailureMessage,
+  entriesFrom,
   historyFor,
 } from './conversation';
 import { ChatContext } from './chat';
@@ -17,7 +18,8 @@ const updateReply = (entries: ChatEntry[], change: (reply: ChatEntry) => ChatEnt
 
 /**
  * CB-3: the visit's conversation, held by the signed-in frame so it stays while the user moves
- * between the dashboard and send money. It lives in memory only: a reload or sign-out empties it.
+ * between the dashboard and send money. AI-3: where the server keeps it (the assistant), it is
+ * loaded when the frame opens, so a reload shows it again; otherwise a reload empties it.
  */
 export function ChatProvider({ children }: { children: ReactNode }) {
   const endIfExpired = useSessionEnd();
@@ -35,6 +37,30 @@ export function ChatProvider({ children }: { children: ReactNode }) {
 
   // Leaving the signed-in frame (sign-out, an ended session) stops a reply nobody will read.
   useEffect(() => () => inFlight.current?.abort(), []);
+
+  // AI-3: the stored conversation, unless a question was asked before it arrived. A failure here
+  // only means it isn't shown; the next question still works.
+  useEffect(() => {
+    const controller = new AbortController();
+    void attempt(() =>
+      api.GET('/api/v1/chat', { headers: authHeaders(), signal: controller.signal }),
+    ).then((stored) => {
+      if (controller.signal.aborted || !stored.ok || latest.current.length > 0) return;
+      change(() => entriesFrom(stored.data.messages));
+    });
+    return () => controller.abort();
+  }, [change]);
+
+  const startOver = useCallback(async () => {
+    if (inFlight.current) return;
+    const done = await attempt(() => api.DELETE('/api/v1/chat', { headers: authHeaders() }));
+    if (!done.ok) {
+      if (!endIfExpired(done.failure)) setNotice(chatFailureMessage(done.failure));
+      return;
+    }
+    change(() => []);
+    setNotice(null);
+  }, [change, endIfExpired]);
 
   const ask = useCallback(
     async (question: string): Promise<'sent' | 'refused'> => {
@@ -73,6 +99,9 @@ export function ChatProvider({ children }: { children: ReactNode }) {
               change((now) =>
                 updateReply(now, (reply) => ({ ...reply, content: reply.content + event.text })),
               );
+            } else if (event.type === 'transfer-draft') {
+              const draft = { toEmail: event.toEmail, amount: event.amount };
+              change((now) => updateReply(now, (reply) => ({ ...reply, draft })));
             } else {
               ended = event.type === 'done';
               break;
@@ -94,6 +123,8 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <ChatContext.Provider value={{ entries, busy, notice, ask }}>{children}</ChatContext.Provider>
+    <ChatContext.Provider value={{ entries, busy, notice, ask, startOver }}>
+      {children}
+    </ChatContext.Provider>
   );
 }

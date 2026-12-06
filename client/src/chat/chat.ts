@@ -11,6 +11,8 @@ export type Chat = {
   notice: string | null;
   /** Sends a question; `refused` when the server didn't take it, so the panel can give it back. */
   ask: (question: string) => Promise<'sent' | 'refused'>;
+  /** AI-3: forgets the conversation, on the server too where it is kept. */
+  startOver: () => Promise<void>;
 };
 
 export const ChatContext = createContext<Chat | null>(null);

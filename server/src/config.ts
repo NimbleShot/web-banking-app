@@ -9,8 +9,11 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 /** How passcodes are sent: kept in memory (tests and development), or emailed through Resend. */
 const MAILERS = ['outbox', 'resend'] as const;
 export type MailerKind = (typeof MAILERS)[number];
-/** Who writes the help chat's replies: the fixed answers, or a language model service (CB-2). */
-const CHAT_REPLIERS = ['canned', 'llm'] as const;
+/**
+ * Who writes the help chat's replies: the fixed answers, a language model service (CB-2), or the
+ * assistant that reads the user's own account (AI-1, docs/decisions/0020).
+ */
+const CHAT_REPLIERS = ['canned', 'llm', 'assistant'] as const;
 export type ChatReplierKind = (typeof CHAT_REPLIERS)[number];
 
 /** The front end's origin outside production when CORS_ORIGIN is unset: the Vite dev server. */
@@ -18,6 +21,8 @@ export const DEV_CORS_ORIGIN = 'http://localhost:5173';
 
 /** Resend's API when RESEND_API_URL is unset (DP-1). */
 export const RESEND_API_URL = 'https://api.resend.com';
+/** Langfuse's EU cloud when LANGFUSE_BASE_URL is unset (AI-4, docs/decisions/0020). */
+export const LANGFUSE_BASE_URL = 'https://cloud.langfuse.com';
 
 /** The shortest secret accepted, in UTF-8 bytes (docs/decisions/0010). */
 export const MIN_SECRET_BYTES = 32;
@@ -46,6 +51,16 @@ export type AppConfig = {
    * The key is redacted in logs.
    */
   llm?: { apiUrl: string; model: string; apiKey: string };
+  /**
+   * The assistant's model and key at the provider's own API, set exactly when `chatReplier` is
+   * `assistant` (docs/decisions/0020). The key is redacted in logs.
+   */
+  assistant?: { model: string; apiKey: string };
+  /**
+   * Where the assistant's runs are traced (AI-4, docs/decisions/0020), set exactly when both
+   * Langfuse keys are. The secret key is redacted in logs.
+   */
+  tracing?: { publicKey: string; secretKey: string; baseUrl: string };
   /** How many proxies sit in front of the server (Express's `trust proxy`); 0 (the default) trusts none. */
   trustProxy: number;
   /**
@@ -86,11 +101,17 @@ function corsOriginProblem(value: string): string | undefined {
 const MAIL_FROM = /^(?:[^<>@]*<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/;
 
 /**
- * RESEND_API_URL is exactly an http(s) origin: no path, query, fragment or credentials, which would
- * break every send. Production takes https only, except a loopback address (a local rehearsal
- * against a fake email API), so the key never crosses a network in the clear.
+ * RESEND_API_URL and LANGFUSE_BASE_URL are exactly an http(s) origin: no path, query, fragment or
+ * credentials, which would break every call. Production takes https only, except a loopback address
+ * (a local rehearsal against a fake service), so a key never crosses a network in the clear.
  */
-function resendApiUrlProblem(value: string, nodeEnv: string): string | undefined {
+function originProblem(
+  name: string,
+  value: string,
+  example: string,
+  nodeEnv: string,
+  { showValue = true }: { showValue?: boolean } = {},
+): string | undefined {
   let url: URL | undefined;
   try {
     url = new URL(value);
@@ -98,11 +119,12 @@ function resendApiUrlProblem(value: string, nodeEnv: string): string | undefined
     url = undefined;
   }
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:') || url.origin !== value) {
-    return `RESEND_API_URL must be an http(s) origin with no path, such as ${RESEND_API_URL} (got "${value}")`;
+    const got = showValue ? ` (got "${value}")` : '';
+    return `${name} must be an http(s) origin with no path, such as ${example}${got}`;
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (nodeEnv === 'production' && url.protocol !== 'https:' && !loopback) {
-    return 'RESEND_API_URL must use https in production';
+    return `${name} must use https in production`;
   }
   return undefined;
 }
@@ -215,7 +237,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
       );
     }
     const apiUrl = (read('RESEND_API_URL') ?? RESEND_API_URL).replace(/\/$/, '');
-    const urlProblem = resendApiUrlProblem(apiUrl, nodeEnv);
+    const urlProblem = originProblem('RESEND_API_URL', apiUrl, RESEND_API_URL, nodeEnv);
     if (urlProblem) problems.push(urlProblem);
     if (apiKey !== undefined && from !== undefined && !urlProblem)
       resend = { apiKey, from, apiUrl };
@@ -249,6 +271,42 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     }
   }
 
+  // The assistant reaches the provider's own API, so it needs no address.
+  let assistant: AppConfig['assistant'];
+  if (chatReplier === 'assistant') {
+    const model = read('LLM_MODEL');
+    const apiKey = read('LLM_API_KEY');
+    if (model === undefined) {
+      problems.push("LLM_MODEL must be set when CHAT_REPLIER=assistant (the model's name)");
+    }
+    if (apiKey === undefined) {
+      problems.push(
+        'LLM_API_KEY must be set when CHAT_REPLIER=assistant (an API key for the model)',
+      );
+    }
+    if (model !== undefined && apiKey !== undefined) assistant = { model, apiKey };
+  }
+
+  // Only the assistant is traced, so its keys are read only with it. Tracing is on with both
+  // keys and off with neither; one alone is a mistake, named at start-up.
+  let tracing: AppConfig['tracing'];
+  const publicKey = chatReplier === 'assistant' ? read('LANGFUSE_PUBLIC_KEY') : undefined;
+  const secretKey = chatReplier === 'assistant' ? read('LANGFUSE_SECRET_KEY') : undefined;
+  if ((publicKey === undefined) !== (secretKey === undefined)) {
+    problems.push(
+      `${publicKey === undefined ? 'LANGFUSE_PUBLIC_KEY' : 'LANGFUSE_SECRET_KEY'} must be set too: tracing needs both Langfuse keys, or neither`,
+    );
+  }
+  if (publicKey !== undefined && secretKey !== undefined) {
+    const baseUrl = (read('LANGFUSE_BASE_URL') ?? LANGFUSE_BASE_URL).replace(/\/$/, '');
+    // The value isn't shown: an address with credentials in it would print them.
+    const urlProblem = originProblem('LANGFUSE_BASE_URL', baseUrl, LANGFUSE_BASE_URL, nodeEnv, {
+      showValue: false,
+    });
+    if (urlProblem) problems.push(urlProblem);
+    else tracing = { publicKey, secretKey, baseUrl };
+  }
+
   const rawTrustProxy = read('TRUST_PROXY');
   let trustProxy = 0;
   if (rawTrustProxy !== undefined) {
@@ -279,6 +337,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     ...(resend && { resend }),
     chatReplier: chatReplier as ChatReplierKind,
     ...(llm && { llm }),
+    ...(assistant && { assistant }),
+    ...(tracing && { tracing }),
     jwtSecret,
     passcodeSecret,
     trustProxy,
