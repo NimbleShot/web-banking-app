@@ -2,6 +2,7 @@
 import { createApp } from './app';
 import { systemClock } from './clock';
 import { ConfigError, listenHost, loadConfig } from './config';
+import type { McpDoor } from './http/mcp';
 import type { TelegramDoor } from './http/telegram';
 import { createLive } from './live';
 import { createLogger } from './logger';
@@ -31,6 +32,7 @@ async function main(): Promise<void> {
   }
   let replier: Awaited<ReturnType<typeof buildReplier>>;
   let telegram: TelegramDoor | undefined;
+  let mcp: McpDoor | undefined;
   try {
     replier = await buildReplier(config, logger, {
       repositories: storage.repositories,
@@ -50,6 +52,13 @@ async function main(): Promise<void> {
         logger,
         ...(tracing && { tracing }),
       });
+    }
+    // The MCP endpoint (RAG-4) comes with document search; its SDK loads only then.
+    if (documentSearch) {
+      const { buildMcpDoor } =
+        // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when configured
+        require('./services/document-mcp') as typeof import('./services/document-mcp');
+      mcp = buildMcpDoor({ search: documentSearch, clock: systemClock, logger });
     }
   } catch (error) {
     // The assistant's conversation store may fail to set up; the connection must not keep the
@@ -79,6 +88,7 @@ async function main(): Promise<void> {
       notifier: live.notifier,
       replier,
       ...(telegram && { telegram }),
+      ...(mcp && { mcp }),
     });
   } catch (error) {
     // An open database connection would keep the process alive after the failure.

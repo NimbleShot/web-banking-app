@@ -44,6 +44,22 @@ Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged p
    `"storage":"mongodb"` and `"address":"0.0.0.0"`. A server that starts without
    `NODE_ENV=production` listens on 127.0.0.1 only, so Render finds no port and the deploy fails.
 
+## The document endpoint for AI clients
+
+With `DOCUMENT_SEARCH=on`, the API serves the public documents over the Model Context Protocol at
+`https://<the web service's address>/mcp`: Streamable HTTP, no sign-in, two read-only tools
+(`search_bank_documents`, `get_bank_document`). An AI app adds it as a remote MCP server by that
+address. To check it after a deploy:
+
+```sh
+curl -s https://parsec-bank-api.onrender.com/mcp -X POST \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+The answer lists both tools. Each address may make 60 requests in 10 minutes, counted like the
+other limits, so the proxy count below matters here too.
+
 ## The proxy count
 
 The rate limits count clients by address, so the server must know how many proxies sit in front

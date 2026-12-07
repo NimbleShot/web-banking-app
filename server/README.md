@@ -39,7 +39,7 @@ value and lists every problem. [`.env.example`](.env.example) lists them all.
 | `LLM_API_KEY` | none; required with `CHAT_REPLIER=llm` or `assistant` | The service's API key. Never logged |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none; read only with `CHAT_REPLIER=assistant` | Both set: each assistant run is sent to Langfuse as a trace, conversation text included (docs/decisions/0020). Neither: no tracing. One alone stops the server. The secret key is never logged |
 | `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` (the EU cloud) | Langfuse's address, an origin with no path |
-| `DOCUMENT_SEARCH` | `off` | `on` loads `documents/index.json` and searches the public documents by meaning (docs/decisions/0021); `off` reads none of the settings below |
+| `DOCUMENT_SEARCH` | `off` | `on` loads `documents/index.json`, searches the public documents by meaning (docs/decisions/0021) and serves them to AI clients at `POST /mcp` (Model Context Protocol, no sign-in, 60 requests per address per 10 minutes); `off` reads none of the settings below |
 | `EMBEDDING_API_URL` | `https://api.openai.com/v1` | An OpenAI-compatible embedding service; production takes https only, except a loopback address |
 | `EMBEDDING_MODEL` | none; required with `DOCUMENT_SEARCH=on` | The model the index was built with; another stops the server |
 | `EMBEDDING_API_KEY` | none; required with `DOCUMENT_SEARCH=on` | The embedding service's key. Never logged |

@@ -14,6 +14,7 @@ import { InMemoryTransactionRepository } from '../../src/repositories/transactio
 import { InMemoryUserRepository } from '../../src/repositories/users';
 import { createTokenService } from '../../src/services/tokens';
 import { ManualClock } from './clock';
+import type { McpDoor } from '../../src/http/mcp';
 import type { TelegramDoor } from '../../src/http/telegram';
 
 const violations: ResponseViolation[] = [];
@@ -67,6 +68,8 @@ export type TestAppOptions = {
   replier?: Replier;
   /** The document bot's webhook (RAG-3); none by default. */
   telegram?: TelegramDoor;
+  /** The MCP endpoint (RAG-4); none by default. */
+  mcp?: McpDoor;
 };
 
 /**
@@ -80,6 +83,7 @@ export function buildTestHarness({
   notifier,
   replier,
   telegram,
+  mcp,
 }: TestAppOptions = {}) {
   const clock = new ManualClock();
   const outbox = new OutboxMailer();
@@ -100,6 +104,7 @@ export function buildTestHarness({
     ...(notifier && { notifier }),
     ...(replier && { replier }),
     ...(telegram && { telegram }),
+    ...(mcp && { mcp }),
     onResponseViolation: (violation) => violations.push(violation),
   };
   return {
