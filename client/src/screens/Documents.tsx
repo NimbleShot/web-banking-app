@@ -71,7 +71,7 @@ export function Documents() {
   const { hash } = useLocation();
   const shown = slug === undefined ? undefined : DOCUMENTS.find((d) => d.slug === slug);
 
-  // A link to a section opens the page at its heading.
+  // A link to a section opens the page at its heading, once the document is on the page.
   useEffect(() => {
     const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
     if (target) target.scrollIntoView();

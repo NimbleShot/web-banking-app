@@ -4,7 +4,9 @@
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  overflow: hidden;
+  /* clip, not hidden: the glows are cut off the same way, but the frame is no scroll container,
+     so a link to #a-section scrolls the window and the reader can still scroll back up. */
+  overflow: clip;
   background-color: var(--color-ground);
 }
 
