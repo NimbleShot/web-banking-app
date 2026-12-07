@@ -28,6 +28,9 @@ export const MIN_SCORES: Readonly<Record<string, number>> = {
   // 2026-12-06, 144 passages: off-topic at most 0.412 ("What is the capital of Australia?"),
   // golden questions' best at least 0.450 ("What are agorot?"). A narrow gap.
   'qwen3-embedding:0.6b': 0.43,
+  // 2026-12-07, 144 passages: off-topic at most 0.231 ("What's a good recipe for shakshuka?"),
+  // golden questions' best at least 0.304 ("Can I turn the animations off?"). The middle.
+  'text-embedding-3-small': 0.27,
 };
 
 /** The measured minimum score for `model`; throws for a model never measured. */
