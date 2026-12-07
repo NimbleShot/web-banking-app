@@ -122,7 +122,7 @@ describe('[RAG-2] search', () => {
         section: expect.any(String),
         text: expect.any(String),
         score: expect.any(Number),
-        link: expect.stringMatching(/^https:\/\/github\.com\/.+\/documents\/[a-z-]+\.md#/),
+        link: expect.stringMatching(/^https:\/\/parsec-bank\.nimni\.uk\/documents\/[a-z-]+#/),
       }),
     );
     expect(hits[0]).not.toHaveProperty('vector');

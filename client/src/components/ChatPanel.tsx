@@ -1,11 +1,25 @@
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useChat } from '../chat/chat';
 import { draftState } from '../chat/draft';
+import { documentLinks } from '../documents/markdown';
 import { formatBalance } from '../format';
 import { QUESTION_CHARACTERS } from '../chat/conversation';
 import { GlassCard } from './GlassCard';
 import { ChatIcon, SendIcon } from './icons';
+
+/** A reply's words, with each document page it names as a link that opens in a new tab (RAG-6). */
+function ReplyText({ text }: { text: string }) {
+  return documentLinks(text).map((part, i) =>
+    part.kind === 'link' ? (
+      <Link key={i} to={part.path} target="_blank" rel="noopener" className="chat-doc-link">
+        {part.path}
+      </Link>
+    ) : (
+      part.text
+    ),
+  );
+}
 
 /**
  * CB-3: the help chat on the signed-in screens, a button at the bottom right that opens a panel.
@@ -98,7 +112,7 @@ export function ChatPanel() {
                   data-state={entry.state}
                 >
                   <span className="sr-only">{entry.role === 'user' ? 'You: ' : 'Chat: '}</span>
-                  {entry.content}
+                  {entry.role === 'assistant' ? <ReplyText text={entry.content} /> : entry.content}
                   {entry.state === 'streaming' && (
                     <span className="chat-caret" aria-hidden="true" />
                   )}

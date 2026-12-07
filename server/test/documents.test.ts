@@ -1,10 +1,17 @@
 // RAG-1: the bank's public documents. Their shape, and that none states a number or an address
 // the fact sheet doesn't (docs/decisions/0021). Reads the committed files; nothing is drafted here.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 import { CATALOG, NOTICE } from '../scripts/draft-documents';
-import { DOCUMENTS_DIR, documentLink, readDocuments } from '../src/services/bank-documents';
+import { parseDocument as parseShown, parseInline } from '../../client/src/documents/markdown';
+import {
+  DOCUMENTS_DIR,
+  documentLink,
+  documentPath,
+  readDocuments,
+} from '../src/services/bank-documents';
+import { type DocumentIndex, INDEX_PATH } from '../src/services/document-search';
 
 const documents = readDocuments();
 const facts = readFileSync(path.join(DOCUMENTS_DIR, 'facts.md'), 'utf8');
@@ -50,12 +57,54 @@ describe('[RAG-1] the public documents', () => {
     expect(unknown).toEqual([]);
   });
 
-  it('[RAG-1] a source link points at the document, and at a section by its heading', () => {
+  it("[RAG-1] a source link points at the document's page on the site, and at a section by its heading", () => {
     expect(documentLink('fee-schedule')).toBe(
-      'https://github.com/NimbleShot/web-banking-app/blob/main/documents/fee-schedule.md',
+      'https://parsec-bank.nimni.uk/documents/fee-schedule',
     );
     expect(documentLink('fee-schedule', '2. Services and their fees')).toBe(
-      'https://github.com/NimbleShot/web-banking-app/blob/main/documents/fee-schedule.md#2-services-and-their-fees',
+      'https://parsec-bank.nimni.uk/documents/fee-schedule#2-services-and-their-fees',
     );
+  });
+});
+
+describe('[RAG-6] the web app shows the documents', () => {
+  // The page's own reader (client/src/documents/markdown.ts), run on every committed document.
+  const shown = readdirSync(DOCUMENTS_DIR)
+    .filter((name) => name.endsWith('.md') && name !== 'facts.md')
+    .map((name) => parseShown(readFileSync(path.join(DOCUMENTS_DIR, name), 'utf8')));
+
+  it('[RAG-6] the page reads every document whole: its front matter, and no Markdown mark left in the words', () => {
+    expect(shown.map(({ slug }) => slug).sort()).toEqual(documents.map(({ slug }) => slug).sort());
+    const left: string[] = [];
+    for (const { slug, blocks } of shown) {
+      for (const block of blocks) {
+        const lines = block.kind === 'list' ? block.items : [block.text];
+        for (const line of lines) {
+          for (const part of parseInline(line)) {
+            if (part.kind === 'text' && /\*|`|^#|^- |^> /.test(part.text)) {
+              left.push(`${slug}: ${part.text.slice(0, 60)}`);
+            }
+          }
+        }
+      }
+    }
+    expect(left).toEqual([]);
+  });
+
+  it("[RAG-6] every section link the search gives reaches a heading on its document's page", () => {
+    const ids = new Map(
+      shown.map(({ slug, blocks }) => [
+        slug,
+        new Set(blocks.flatMap((block) => (block.kind === 'heading' ? [block.id] : []))),
+      ]),
+    );
+    const index = JSON.parse(readFileSync(INDEX_PATH, 'utf8')) as DocumentIndex;
+    const missing = index.passages.flatMap(({ slug, section }) => {
+      const [page, anchor] = documentPath(slug, section).split('#');
+      return page === `/documents/${slug}` && ids.get(slug)?.has(anchor!)
+        ? []
+        : [`${slug} › ${section}`];
+    });
+    expect(missing).toEqual([]);
   });
 });

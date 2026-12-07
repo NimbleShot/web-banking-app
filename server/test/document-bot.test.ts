@@ -110,7 +110,7 @@ describe('[RAG-3] the Telegram webhook', () => {
     expect(sent['chat_id']).toBe(42);
     const text = String(sent['text']);
     expect(text.startsWith(`${ANSWER}\n\nSources:\n• `)).toBe(true);
-    expect(text).toMatch(/https:\/\/github\.com\/.+\/documents\/[a-z-]+\.md#/);
+    expect(text).toMatch(/https:\/\/parsec-bank\.nimni\.uk\/documents\/[a-z-]+#/);
     // The model saw the rules, then the excerpts and the question.
     const [system, human] = model.seen[0]!;
     expect(system!.content).toBe(ANSWER_INSTRUCTIONS);

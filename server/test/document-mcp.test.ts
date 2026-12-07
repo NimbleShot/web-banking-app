@@ -92,7 +92,7 @@ describe('RAG-4 an MCP endpoint serves the documents to AI clients', () => {
           document: expect.any(String),
           section: expect.any(String),
           score: expect.any(Number),
-          link: expect.stringMatching(/^https:\/\/github\.com\/.+\.md#/),
+          link: expect.stringMatching(/^https:\/\/parsec-bank\.nimni\.uk\/documents\/[a-z-]+#/),
           text: expect.any(String),
         }),
       );
@@ -145,7 +145,7 @@ describe('RAG-4 an MCP endpoint serves the documents to AI clients', () => {
       slug: 'fee-schedule',
       title: fees.title,
       updated: fees.updated,
-      link: expect.stringMatching(/documents\/fee-schedule\.md$/),
+      link: expect.stringMatching(/\/documents\/fee-schedule$/),
       text: fees.text,
     });
 

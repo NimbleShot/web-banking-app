@@ -7,9 +7,8 @@ import path from 'node:path';
 
 export const DOCUMENTS_DIR = path.resolve(__dirname, '..', '..', '..', 'documents');
 
-/** The repository's own rendering of a document, which answers link to. */
-export const DOCUMENTS_WEB_URL =
-  'https://github.com/NimbleShot/web-banking-app/blob/main/documents';
+/** The web app, whose `/documents/<slug>` pages show the documents (docs/decisions/0022). */
+export const SITE_URL = 'https://parsec-bank.nimni.uk';
 
 export type BankDocument = {
   slug: string;
@@ -50,14 +49,24 @@ export function readDocuments(dir = DOCUMENTS_DIR): BankDocument[] {
     .map((name) => parseDocument(name, readFileSync(path.join(dir, name), 'utf8')));
 }
 
-/** A link to a document, or to one of its sections by heading. */
-export function documentLink(slug: string, heading?: string): string {
-  const url = `${DOCUMENTS_WEB_URL}/${slug}.md`;
-  if (!heading) return url;
-  // GitHub's anchors: lower case, punctuation dropped, spaces to hyphens.
-  const anchor = heading
+/**
+ * A section heading's anchor on its page: lower case, punctuation dropped, spaces to hyphens. The
+ * web app gives each heading the same id (client/src/documents/markdown.ts).
+ */
+export function sectionAnchor(heading: string): string {
+  return heading
     .toLowerCase()
     .replace(/[^\p{L}\p{N} -]/gu, '')
     .replace(/ /g, '-');
-  return `${url}#${anchor}`;
+}
+
+/** A document's page in the web app, or one of its sections by heading, as a path. */
+export function documentPath(slug: string, heading?: string): string {
+  const page = `/documents/${slug}`;
+  return heading ? `${page}#${sectionAnchor(heading)}` : page;
+}
+
+/** The same, as a full address, for readers outside the web app. */
+export function documentLink(slug: string, heading?: string): string {
+  return `${SITE_URL}${documentPath(slug, heading)}`;
 }
