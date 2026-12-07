@@ -112,17 +112,18 @@ export function parseDocument(source: string): BankDocument {
   };
 }
 
-export type Segment = { kind: 'text'; text: string } | { kind: 'link'; path: string };
+export type Segment = { kind: 'text'; text: string } | { kind: 'link'; path: string; text: string };
 
-const DOCUMENT_PATH = /\/documents\/[a-z0-9-]+(?:#[\p{L}\p{N}-]+)?/gu;
+// A page's path, alone or after the site's address (which the link drops, to stay in the app).
+const DOCUMENT_PATH = /(?:https?:\/\/[a-z0-9.-]+)?(\/documents\/[a-z0-9-]+(?:#[\p{L}\p{N}-]+)?)/gu;
 
-/** A chat reply split where it names a document page, so each path can be a link. */
+/** A chat reply split where it names a document page, so each one can be a link. */
 export function documentLinks(text: string): Segment[] {
   const parts: Segment[] = [];
   let at = 0;
   for (const match of text.matchAll(DOCUMENT_PATH)) {
     if (match.index > at) parts.push({ kind: 'text', text: text.slice(at, match.index) });
-    parts.push({ kind: 'link', path: match[0] });
+    parts.push({ kind: 'link', path: match[1]!, text: match[0] });
     at = match.index + match[0].length;
   }
   if (at < text.length) parts.push({ kind: 'text', text: text.slice(at) });

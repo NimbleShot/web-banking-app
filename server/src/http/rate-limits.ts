@@ -125,12 +125,7 @@ function tooManyRequests(clock: Clock, store: Store, { giveBack = false } = {}) 
   };
 }
 
-/**
- * Three limiters, each with its own store, so build them once per app: the credential limiter is
- * shared by its three operations, the email limiter by its three. Their client is `req.ip`, which
- * is the socket's address unless the app was told how many proxies to trust. The chat limiter's
- * client is the signed-in user.
- */
+/** What every address-keyed limiter shares: no rate headers, the client's address, the app's log. */
 function sharedOptions(logger: Logger) {
   return {
     standardHeaders: false,
@@ -143,6 +138,12 @@ function sharedOptions(logger: Logger) {
   };
 }
 
+/**
+ * Three limiters, each with its own store, so build them once per app: the credential limiter is
+ * shared by its three operations, the email limiter by its three. Their client is `req.ip`, which
+ * is the socket's address unless the app was told how many proxies to trust. The chat limiter's
+ * client is the signed-in user.
+ */
 export function createRateLimiters({
   clock,
   logger,

@@ -25,6 +25,10 @@ describe('the public documents', () => {
       expect(heading.getBoundingClientRect().top).to.be.within(0, 100);
     });
 
+    // A malformed escape in the fragment still shows the page.
+    cy.visit('/documents/faq#100%');
+    cy.get('h1').should('have.text', 'Frequently Asked Questions');
+
     cy.visit('/documents/no-such-document');
     cy.get('h1').should('have.text', 'Document not found');
     cy.get('.doc-list a').should('have.length', 20);

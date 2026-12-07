@@ -17,8 +17,11 @@ import {
   MAX_QUESTION_CHARS,
   QUESTIONS_PER_CHAT_PER_HOUR,
   REPLIES,
+  withSources,
 } from '../src/services/document-answers';
-import { createDocumentBot } from '../src/services/document-bot';
+import { Document } from '@langchain/core/documents';
+import type { DocumentSearch } from '../src/services/document-search';
+import { createDocumentBot, telegramDoor } from '../src/services/document-bot';
 import { startTracing, type Tracing } from '../src/services/tracing';
 import { buildTestHarness, TEST_SECRETS } from './support/app';
 import { ManualClock } from './support/clock';
@@ -202,6 +205,103 @@ describe('[RAG-3] answers and limits', () => {
     for (const secret of [COVERED, TOKEN, SECRET, '"asker":"42"']) {
       expect(logged).not.toContain(secret);
     }
+  });
+});
+
+describe('[RAG-3] sources and time limits', () => {
+  it('[RAG-3] each source line carries the numbers the answer cites it by, in citation order, once per section', () => {
+    const excerpt = (n: number, link: string) =>
+      new Document({
+        pageContent: `text ${n}`,
+        metadata: {
+          id: `d#${n}`,
+          slug: 'd',
+          title: `Doc ${link}`,
+          section: `S ${link}`,
+          score: 0.5,
+          link,
+        },
+      });
+    const excerpts = [excerpt(1, 'a'), excerpt(2, 'a'), excerpt(3, 'b')];
+
+    const text = withSources(
+      'Free [3]. Limits apply [1][2]. Free again [3]. Out of range [9].',
+      excerpts,
+    );
+
+    expect(text).toBe(
+      'Free [3]. Limits apply [1][2]. Free again [3]. Out of range [9].\n\nSources:\n' +
+        '• [3] Doc b › S b\nb\n' +
+        '• [1][2] Doc a › S a\na',
+    );
+  });
+
+  it('[RAG-3] past the time limit the search is told to stop, and the chat gets the apology', async () => {
+    let seen: AbortSignal | undefined;
+    const hanging: DocumentSearch = {
+      search: (_query, options) =>
+        new Promise((_resolve, reject) => {
+          seen = options?.signal;
+          seen?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+    };
+    const answerer = createDocumentAnswerer({
+      search: hanging,
+      model: new ScriptedChatModel([]),
+      clock: new ManualClock(),
+      logger: createLogger('silent'),
+      idKey: SECRET,
+      timeoutMs: 50,
+    });
+
+    const reply = await answerer.answer(COVERED, '42');
+
+    expect(reply.outcome).toBe('failed');
+    expect(seen?.aborted).toBe(true);
+  });
+});
+
+describe('[RAG-3] Telegram unreachable at start-up', () => {
+  it("[RAG-3] a failed first call to Telegram doesn't stop the start or log the token; the next update asks again and is answered", async () => {
+    const parts = answererWith([{ say: ANSWER }]);
+    const calls: string[] = [];
+    let telegramUp = false;
+    let settle: () => void = () => undefined;
+    const replied = new Promise<void>((resolve) => (settle = resolve));
+    const transformer = ((_prev, method) => {
+      calls.push(method);
+      if (method === 'getMe') {
+        if (!telegramUp) {
+          // As a network failure reads: the request's URL, token included.
+          const error = new Error(`request to https://api.telegram.org/bot${TOKEN}/getMe failed`);
+          return Promise.reject(Object.assign(error, { name: 'FetchError' }));
+        }
+        return Promise.resolve({ ok: true, result: BOT_INFO });
+      }
+      if (method === 'sendMessage') settle();
+      return Promise.resolve({ ok: true, result: true });
+    }) as Transformer;
+    const logger = createLogger('info', { write: (line: string) => void parts.lines.push(line) });
+    const bot = createDocumentBot({ token: TOKEN, answerer: parts.answerer, logger, transformer });
+
+    const door = telegramDoor(bot, SECRET, logger);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(calls).toEqual(['getMe']);
+    const logged = parts.lines.join('\n');
+    expect(logged).toContain('telegram not reached at start-up');
+    expect(logged).toContain('"kind":"FetchError"');
+    expect(logged).not.toContain(TOKEN);
+
+    telegramUp = true;
+    const { app } = buildTestHarness({ logger, telegram: door });
+    const response = await request(app)
+      .post(TELEGRAM_WEBHOOK_PATH)
+      .set(TELEGRAM_SECRET_HEADER, SECRET)
+      .send(update(COVERED));
+    expect(response.status).toBe(200);
+    await replied;
+    expect(calls).toEqual(['getMe', 'getMe', 'sendChatAction', 'sendMessage']);
   });
 });
 

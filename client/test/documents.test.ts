@@ -98,12 +98,28 @@ describe('[RAG-6] the documents as the page shows them', () => {
       ),
     ).toEqual([
       { kind: 'text', text: 'Sending money is free (Fee Schedule, ' },
-      { kind: 'link', path: '/documents/fee-schedule#2-services-and-their-fees' },
+      {
+        kind: 'link',
+        path: '/documents/fee-schedule#2-services-and-their-fees',
+        text: '/documents/fee-schedule#2-services-and-their-fees',
+      },
       { kind: 'text', text: '). See ' },
-      { kind: 'link', path: '/documents/faq' },
+      { kind: 'link', path: '/documents/faq', text: '/documents/faq' },
       { kind: 'text', text: '.' },
     ]);
     expect(documentLinks('No link here.')).toEqual([{ kind: 'text', text: 'No link here.' }]);
+    // A full address is one link, to the page inside the app.
+    expect(
+      documentLinks('See https://parsec-bank.nimni.uk/documents/faq#4-sending-money.'),
+    ).toEqual([
+      { kind: 'text', text: 'See ' },
+      {
+        kind: 'link',
+        path: '/documents/faq#4-sending-money',
+        text: 'https://parsec-bank.nimni.uk/documents/faq#4-sending-money',
+      },
+      { kind: 'text', text: '.' },
+    ]);
     expect(parseBlocks('')).toEqual([]);
   });
 });

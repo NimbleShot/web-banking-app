@@ -71,12 +71,19 @@ type Excerpt = Pick<SearchHit, 'id' | 'slug' | 'title' | 'section' | 'score' | '
 export class DocumentRetriever extends BaseRetriever<Excerpt> {
   lc_namespace = ['parsec', 'retrievers'];
 
-  constructor(private readonly documents: DocumentSearch) {
+  constructor(
+    private readonly documents: DocumentSearch,
+    /** The run's signal: LangChain passes a retriever only its callbacks, not the signal. */
+    private readonly signal?: AbortSignal,
+  ) {
     super();
   }
 
   override async _getRelevantDocuments(query: string): Promise<Document<Excerpt>[]> {
-    const hits = await this.documents.search(query, { limit: EXCERPTS });
+    const hits = await this.documents.search(query, {
+      limit: EXCERPTS,
+      ...(this.signal && { signal: this.signal }),
+    });
     return hits.map(
       ({ text, id, slug, title, section, score, link }) =>
         new Document({ pageContent: text, metadata: { id, slug, title, section, score, link } }),
@@ -98,13 +105,24 @@ export function promptFor(question: string, excerpts: Document<Excerpt>[]) {
   ];
 }
 
-/** The answer followed by the documents of the excerpts it cites, once each, in citation order. */
+/**
+ * The answer followed by the sections of the excerpts it cites, once each, in citation order,
+ * each with the numbers the answer cites it by, so "[3]" in the answer finds "[3]" below.
+ */
 export function withSources(answer: string, excerpts: Document<Excerpt>[]): string {
-  const cited = [...answer.matchAll(/\[(\d+)\]/g)]
-    .map(([, n]) => excerpts[Number(n) - 1])
-    .filter((excerpt): excerpt is Document<Excerpt> => excerpt !== undefined);
-  const lines = [...new Map(cited.map(({ metadata }) => [metadata.link, metadata])).values()].map(
-    ({ title, section, link }) => `• ${title} › ${section}\n${link}`,
+  const sources = new Map<string, { metadata: Excerpt; numbers: number[] }>();
+  for (const [, n] of answer.matchAll(/\[(\d+)\]/g)) {
+    const number = Number(n);
+    const excerpt = excerpts[number - 1];
+    if (!excerpt) continue;
+    const source = sources.get(excerpt.metadata.link);
+    if (!source)
+      sources.set(excerpt.metadata.link, { metadata: excerpt.metadata, numbers: [number] });
+    else if (!source.numbers.includes(number)) source.numbers.push(number);
+  }
+  const lines = [...sources.values()].map(
+    ({ metadata: { title, section, link }, numbers }) =>
+      `• ${numbers.map((n) => `[${n}]`).join('')} ${title} › ${section}\n${link}`,
   );
   return lines.length === 0 ? answer.trim() : `${answer.trim()}\n\nSources:\n${lines.join('\n')}`;
 }
@@ -119,7 +137,6 @@ export function createDocumentAnswerer(deps: {
   tracing?: Tracing;
   timeoutMs?: number;
 }): DocumentAnswerer {
-  const retriever = new DocumentRetriever(deps.search);
   const perChat = new SlidingWindowStore(deps.clock, HOUR_MS);
   const perDay = new SlidingWindowStore(deps.clock, DAY_MS);
 
@@ -128,6 +145,8 @@ export function createDocumentAnswerer(deps: {
       question: string,
       config,
     ): Promise<{ text: string; outcome: AnswerOutcome; hits: number }> => {
+      // A retriever per question, holding its run's signal, so a timeout stops the embedding call.
+      const retriever = new DocumentRetriever(deps.search, config.signal);
       const excerpts = await retriever.invoke(question, config);
       if (excerpts.length === 0)
         return { text: REPLIES.notCovered, outcome: 'not-covered', hits: 0 };

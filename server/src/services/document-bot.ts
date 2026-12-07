@@ -79,21 +79,42 @@ export function documentAnswerer(
 }
 
 /**
- * The server's Telegram door: the bot, asked once who it is (a call to Telegram), behind the
- * webhook's secret.
+ * The webhook's door around `bot`. Telegram is asked who the bot is in the background, so a slow
+ * or unreachable Telegram never holds up or stops the server's start; a failure is logged by its
+ * kind only (a network error's message carries the token in its URL) and asked again on the
+ * next update.
  */
-export async function buildTelegramDoor(
+export function telegramDoor(bot: Bot, secret: string, logger: Logger): TelegramDoor {
+  let ready: Promise<void> | undefined;
+  const init = () =>
+    (ready ??= bot.init().catch((error: unknown) => {
+      ready = undefined;
+      throw error;
+    }));
+  init().catch((error: unknown) => {
+    logger.warn(
+      { kind: (error as Error).name },
+      'telegram not reached at start-up; asked again on the next update',
+    );
+  });
+  return {
+    secret,
+    async handle(update) {
+      await init();
+      await bot.handleUpdate(update as Parameters<Bot['handleUpdate']>[0]);
+    },
+  };
+}
+
+/** The server's Telegram door: the document bot behind the webhook's secret. */
+export function buildTelegramDoor(
   config: Pick<AppConfig, 'assistant' | 'telegram'>,
   deps: { search: DocumentSearch; clock: Clock; logger: Logger; tracing?: Tracing },
-): Promise<TelegramDoor> {
+): TelegramDoor {
   const bot = createDocumentBot({
     token: config.telegram!.botToken,
     answerer: documentAnswerer(config, deps),
     logger: deps.logger,
   });
-  await bot.init();
-  return {
-    secret: config.telegram!.webhookSecret,
-    handle: (update) => bot.handleUpdate(update as Parameters<Bot['handleUpdate']>[0]),
-  };
+  return telegramDoor(bot, config.telegram!.webhookSecret, deps.logger);
 }

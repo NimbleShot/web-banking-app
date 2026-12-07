@@ -13,7 +13,7 @@ function ReplyText({ text }: { text: string }) {
   return documentLinks(text).map((part, i) =>
     part.kind === 'link' ? (
       <Link key={i} to={part.path} target="_blank" rel="noopener" className="chat-doc-link">
-        {part.path}
+        {part.text}
       </Link>
     ) : (
       part.text

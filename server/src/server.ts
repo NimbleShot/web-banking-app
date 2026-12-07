@@ -42,13 +42,13 @@ async function main(): Promise<void> {
       // The assistant searches the same documents as the other doors (RAG-5).
       ...(documentSearch && { documents: documentSearch }),
     });
-    // The document bot (RAG-3) loads its libraries only when configured, and asks Telegram once
-    // who it is.
+    // The document bot (RAG-3) loads its libraries only when configured; it asks Telegram who it
+    // is in the background, so Telegram can't hold up the start.
     if (config.telegram && documentSearch) {
       const { buildTelegramDoor } =
         // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when configured
         require('./services/document-bot') as typeof import('./services/document-bot');
-      telegram = await buildTelegramDoor(config, {
+      telegram = buildTelegramDoor(config, {
         search: documentSearch,
         clock: systemClock,
         logger,
@@ -128,6 +128,8 @@ async function main(): Promise<void> {
 main().catch((error: unknown) => {
   // These two messages name what to fix and never a secret or the database address.
   const known = error instanceof ConfigError || error instanceof StorageError;
-  console.error(known ? error.message : error);
+  // Anything else by its stack only: a library error's own fields (a request's URL with a token
+  // in it, say) are never printed.
+  console.error(known ? error.message : error instanceof Error ? error.stack : String(error));
   process.exitCode = 1;
 });

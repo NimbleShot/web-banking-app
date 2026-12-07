@@ -29,9 +29,9 @@ export const OPENAI_API_URL = 'https://api.openai.com/v1';
 /** The shortest secret accepted, in UTF-8 bytes (docs/decisions/0010). */
 export const MIN_SECRET_BYTES = 32;
 
-/** The command the start-up errors (and server/.env.example) give for making a secret. */
 /** Telegram accepts only letters, digits, "_" and "-" in a webhook secret. */
 export const GENERATE_WEBHOOK_SECRET = `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`;
+/** The command the start-up errors (and server/.env.example) give for making a secret. */
 export const GENERATE_SECRET = `node -p "require('node:crypto').randomBytes(${MIN_SECRET_BYTES}).toString('base64')"`;
 
 export type AppConfig = {

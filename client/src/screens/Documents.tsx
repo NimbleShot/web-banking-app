@@ -7,6 +7,15 @@ import { Page } from '../components/Page';
 import { DOCUMENTS } from '../documents/library';
 import { type Block, parseInline } from '../documents/markdown';
 
+/** The id a `#fragment` names; a malformed escape (`#100%`) is taken as written, not a crash. */
+function fragmentId(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return hash.slice(1);
+  }
+}
+
 function Words({ text }: { text: string }) {
   return parseInline(text).map((part, i) => {
     if (part.kind === 'bold') return <strong key={i}>{part.text}</strong>;
@@ -73,7 +82,7 @@ export function Documents() {
 
   // A link to a section opens the page at its heading, once the document is on the page.
   useEffect(() => {
-    const target = hash ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+    const target = hash ? document.getElementById(fragmentId(hash)) : null;
     if (target) target.scrollIntoView();
     else window.scrollTo(0, 0);
   }, [slug, hash]);
