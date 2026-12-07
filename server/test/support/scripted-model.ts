@@ -44,8 +44,12 @@ export class ScriptedChatModel extends BaseChatModel {
     return 'scripted';
   }
 
-  /** Tools change nothing here: the script decides which ones are called. */
-  override bindTools(): this {
+  /** The names of the tools the model was last offered. */
+  bound: string[] = [];
+
+  /** The script decides which tools are called; only the offered names are kept. */
+  override bindTools(tools: { name: string }[]): this {
+    this.bound = tools.map(({ name }) => name);
     return this;
   }
 

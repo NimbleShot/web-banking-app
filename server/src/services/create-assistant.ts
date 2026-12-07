@@ -9,6 +9,7 @@ import type { Repositories } from '../app';
 import type { Clock } from '../clock';
 import { type AppConfig, ConfigError } from '../config';
 import { createAssistantReplier, RUN_TIMEOUT_MS } from './assistant';
+import type { DocumentSearch } from './document-search';
 import type { Tracing } from './tracing';
 import type { Replier } from './chat';
 
@@ -25,6 +26,8 @@ export type AssistantStorage = {
   client?: mongo.MongoClient;
   /** Langfuse tracing (AI-4), started once by the server when configured. */
   tracing?: Tracing;
+  /** The public documents' search (RAG-5), when document search is on. */
+  documents?: DocumentSearch;
 };
 
 /**
@@ -84,6 +87,7 @@ export async function createAssistant(
     checkpointer: await conversationStore(deps.client),
     // Started once by the server and shared with the document bot (docs/decisions/0021).
     ...(deps.tracing && { tracing: deps.tracing }),
+    ...(deps.documents && { documents: deps.documents }),
     users: deps.repositories.users,
     transactions: deps.repositories.transactions,
     clock: deps.clock,

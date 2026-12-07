@@ -39,6 +39,8 @@ async function main(): Promise<void> {
       clock: systemClock,
       ...(storage.client && { client: storage.client }),
       ...(tracing && { tracing }),
+      // The assistant searches the same documents as the other doors (RAG-5).
+      ...(documentSearch && { documents: documentSearch }),
     });
     // The document bot (RAG-3) loads its libraries only when configured, and asks Telegram once
     // who it is.

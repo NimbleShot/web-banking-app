@@ -43,6 +43,8 @@ export function buildReplier(
   deps: { repositories: Pick<Repositories, 'users' | 'transactions'>; clock: Clock } & {
     client?: import('mongoose').mongo.MongoClient;
     tracing?: Tracing;
+    /** The public documents' search, for the assistant's document tool (RAG-5). */
+    documents?: import('./document-search').DocumentSearch;
   },
 ): Promise<Replier> {
   if (config.chatReplier !== 'assistant') return Promise.resolve(createReplier(config, logger));
