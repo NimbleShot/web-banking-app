@@ -13,6 +13,8 @@ updated: 2026-12-06
 
 This policy explains what personal data Parsec Bank collects, why we collect it, who processes it and where, and what rights you have over it. Parsec Bank is a fictional, online-only bank in a demonstration web app. The money in it is not real: nothing can be deposited, withdrawn or paid out.
 
+We never sell or rent your personal data, and we never share it with advertisers.
+
 This document is dated 2026-12-06.
 
 ## 2. What we collect and why
@@ -31,7 +33,7 @@ Our staff cannot see your password or your passcodes.
 
 ## 3. Who processes your data, and where
 
-We use the following service providers to run Parsec Bank. Each handles only the data it needs for its task.
+We use the following service providers to run Parsec Bank. Each handles only the data it needs for its task. None of them buys your data, and we sell it to no one.
 
 - **Render (hosting):** runs the web service. Hosted in Frankfurt, Germany (EU).
 - **MongoDB Atlas (database):** stores the account and transfer data listed above. Hosted in Frankfurt, Germany (EU).

@@ -130,6 +130,8 @@ differently, and never adds numbers, dates, names, addresses or laws that aren't
   conversations are deleted at Start over or at closure. Records in Langfuse are kept for 90 days.
 - **Data rights:** customers may ask support for a copy of their data, a correction or deletion;
   answered within 30 days.
+- **Selling data:** Parsec Bank never sells or rents personal data and never shares it with
+  advertisers. The processors in Part 1 get only what their task needs.
 - **Planned maintenance:** announced on the sign-in page at least 48 hours ahead, and scheduled
   between 01:00 and 05:00 Israel time.
 - **Accessibility target:** WCAG 2.2 level AA. Accessibility problems can be reported to support.

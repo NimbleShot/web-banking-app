@@ -33,7 +33,7 @@ export const CATALOG: readonly Entry[] = [
     slug: 'privacy-policy',
     title: 'Privacy Policy',
     covers:
-      'what data is collected and why, the processors (hosting, database, email, language model, embeddings, tracing) and where they are, the assistants and what they record, Telegram, cookies in one line, retention in brief, data rights and how to use them',
+      'what data is collected and why, that personal data is never sold, rented or shared with advertisers, the processors (hosting, database, email, language model, embeddings, tracing) and where they are, the assistants and what they record, Telegram, cookies in one line, retention in brief, data rights and how to use them',
   },
   {
     slug: 'cookie-policy',
