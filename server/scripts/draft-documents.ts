@@ -33,7 +33,7 @@ export const CATALOG: readonly Entry[] = [
     slug: 'privacy-policy',
     title: 'Privacy Policy',
     covers:
-      'what data is collected and why, that personal data is never sold, rented or shared with advertisers, the processors (hosting, database, email, language model, embeddings, tracing) and where they are, the assistants and what they record, Telegram, cookies in one line, retention in brief, data rights and how to use them',
+      'what data is collected and why, that personal data is never sold, rented or shared with advertisers, the processors (hosting, database, email, language model, embeddings for the document searches of both assistants, tracing) and where they are, the assistants and what they record, Telegram, cookies in one line, retention in brief, data rights and how to use them',
   },
   {
     slug: 'cookie-policy',
@@ -99,7 +99,7 @@ export const CATALOG: readonly Entry[] = [
     slug: 'ai-assistant-notice',
     title: 'AI Assistant Notice',
     covers:
-      "the signed-in banking assistant (what it can and can't do, drafts, its message limit, stored conversation and Start over) and the public document assistant on Telegram and MCP (answers from these documents only, its limits), mistakes, which providers process the text, recording for quality",
+      "the signed-in banking assistant (what it can and can't do, that it can search these documents and link their pages, drafts, its message limit, stored conversation and Start over) and the public document assistant on Telegram and MCP (answers from these documents only, its limits), mistakes, which providers process the text, recording for quality",
   },
   {
     slug: 'acceptable-use',

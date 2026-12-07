@@ -75,7 +75,7 @@ No. Opening and keeping an account, transfers, passcode emails and support are a
 
 ### What can the banking assistant do?
 
-Signed-in customers can use a chat assistant, powered by an AI language model. It can read your own balance and recent transactions, answer banking questions, and prepare a transfer draft in the Send money form. It cannot send money. You check the form and press Send yourself. It can make mistakes, so please check what it tells you.
+Signed-in customers can use a chat assistant, powered by an AI language model. It can read your own balance and recent transactions, answer banking questions from these documents, and prepare a transfer draft in the Send money form. It cannot send money. You check the form and press Send yourself. It can make mistakes, so please check what it tells you.
 
 ### Can I use the document assistant without an account?
 

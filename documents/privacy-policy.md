@@ -39,14 +39,14 @@ We use the following service providers to run Parsec Bank. Each handles only the
 - **MongoDB Atlas (database):** stores the account and transfer data listed above. Hosted in Frankfurt, Germany (EU).
 - **Resend (email):** sends sign-up and password-reset passcodes, and other service emails, to your email address.
 - **Anthropic (language model):** provides the language model behind both assistants.
-- **OpenAI (embeddings):** turns questions put to the document assistant into search vectors, so the assistant can find the relevant documents.
+- **OpenAI (embeddings):** turns questions put to the document assistant, and the banking assistant's searches of these documents, into search vectors, so the assistants can find the relevant documents. A search carries the topic, not your account details.
 - **Langfuse (tracing, EU):** records assistant conversations and document-assistant questions to monitor quality and cost.
 
 The connection to the service is encrypted (HTTPS). Parsec Bank never asks for your password or a passcode by phone, email, chat or Telegram, and passcodes are only sent by email to your own address.
 
 ## 4. The assistants and what they record
 
-**The banking assistant** is available only when you are signed in. It can read your own balance and recent transactions, answer banking questions, and prepare a transfer draft that fills in the Send money form. It cannot see other customers' accounts, and it cannot send money: you check the form and press Send yourself.
+**The banking assistant** is available only when you are signed in. It can read your own balance and recent transactions, answer banking questions, and prepare a transfer draft that fills in the Send money form. It can also search these public documents and answer from them. It cannot see other customers' accounts, and it cannot send money: you check the form and press Send yourself.
 
 - Your conversation is stored with your account and continues on your next visit.
 - Pressing **Start over** deletes the conversation.

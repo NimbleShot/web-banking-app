@@ -21,6 +21,7 @@ The banking assistant is a chat tool powered by an AI language model. Signed-in 
 
 - read their own current balance and recent transactions;
 - answer banking questions;
+- search these public documents and answer from them, naming the document and linking to its page;
 - prepare a transfer draft for the Send money form.
 
 It cannot see other customers' accounts, and it cannot send money. Only you can send a transfer, by checking the form and pressing Send.
@@ -74,7 +75,7 @@ Parsec Bank will never ask for your password or passcode by phone, email, chat o
 Your messages are processed by the following providers:
 
 - **Anthropic** provides the language model that powers both assistants.
-- **OpenAI** turns questions to the document assistant into search vectors.
+- **OpenAI** turns questions to the document assistant, and the banking assistant's searches of these documents, into search vectors. A search carries the topic, not your account details.
 - **Langfuse (EU)** records assistant conversations and document-assistant questions, to monitor quality and cost.
 - **Telegram** handles messages sent through the Telegram bot. Telegram's own terms and privacy policy apply to those messages.
 

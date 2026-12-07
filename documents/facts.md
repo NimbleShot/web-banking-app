@@ -71,7 +71,8 @@ differently, and never adds numbers, dates, names, addresses or laws that aren't
 **The banking assistant (signed-in chat)**
 - Signed-in customers have a chat assistant powered by an AI language model.
 - It can read the customer's own balance and recent transactions, answer banking questions, and
-  prepare a transfer draft that fills the Send money form. It can't send money: the customer
+  prepare a transfer draft that fills the Send money form. It can also search these public
+  documents and answer from them, naming the document and linking to its page. It can't send money: the customer
   checks the form and presses Send.
 - It can't see other customers' accounts. It can make mistakes.
 - A customer may send it 30 messages an hour.
@@ -79,6 +80,8 @@ differently, and never adds numbers, dates, names, addresses or laws that aren't
   presses Start over, which deletes it.
 
 **The document assistant (Telegram and AI clients)**
+- These documents can be read in the web app at `https://parsec-bank.nimni.uk/documents`, without
+  signing in. Every source link points there.
 - Anyone can ask questions about these public documents through a Telegram bot, without an
   account. The bot answers only from these documents and names its sources. It can't see any
   account.
@@ -90,8 +93,9 @@ differently, and never adds numbers, dates, names, addresses or laws that aren't
   (both email addresses, amount, time), passcode hashes, and the assistant conversation.
 - The service runs on Render and the database on MongoDB Atlas, both in Frankfurt, Germany (EU).
 - Emails are sent through Resend.
-- The assistants' language model is provided by Anthropic. Questions to the document assistant are
-  also turned into search vectors by OpenAI.
+- The assistants' language model is provided by Anthropic. Questions to the document assistant, and
+  the banking assistant's searches of these documents, are also turned into search vectors by
+  OpenAI. A search carries the topic, not the customer's account details.
 - Assistant conversations and document-assistant questions are recorded in Langfuse (EU) to
   monitor quality and cost.
 - Telegram's own terms and privacy policy apply to messages sent through Telegram.
