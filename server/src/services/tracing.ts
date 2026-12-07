@@ -4,7 +4,7 @@
 // Without the keys nothing here is built, so nothing is recorded or sent.
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import { CallbackHandler } from '@langfuse/langchain';
-import { LangfuseSpanProcessor } from '@langfuse/otel';
+import { isLangfuseSpan, LangfuseSpanProcessor } from '@langfuse/otel';
 import { context, propagation, trace } from '@opentelemetry/api';
 import { NodeTracerProvider, type SpanExporter } from '@opentelemetry/sdk-trace-node';
 import type { AppConfig } from '../config';
@@ -38,6 +38,10 @@ export function startTracing(
         publicKey: settings.publicKey,
         secretKey: settings.secretKey,
         baseUrl: settings.baseUrl,
+        // Only the runs' own spans. Langfuse's default also exports any span with GenAI
+        // attributes, and @anthropic-ai/sdk records one per API call once a tracer provider is
+        // registered: each model call would show twice, once as a trace with no user.
+        shouldExportSpan: ({ otelSpan }) => isLangfuseSpan(otelSpan),
         ...(exporter && { exporter }),
       }),
     ],

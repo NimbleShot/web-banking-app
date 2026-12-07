@@ -502,6 +502,32 @@ describe('[AI-4] traces of the assistant runs', () => {
     expect(recorded).not.toContain(KEY);
   });
 
+  it("[AI-4] a model library's own call spans are not exported, so each model call is traced once, inside its run", async () => {
+    const exporter = new InMemorySpanExporter();
+    const tracing = startTracing(SETTINGS, exporter)!;
+    // What @anthropic-ai/sdk records around each API call once a tracer provider is registered:
+    // its own scope, a span named after the method, and GenAI attributes.
+    trace
+      .getTracer('com.anthropic.sdk.typescript')
+      .startSpan('anthropic.messages.create', {
+        attributes: {
+          'gen_ai.provider.name': 'anthropic',
+          'gen_ai.request.model': 'a-small-model',
+        },
+      })
+      .end();
+    const { ask } = await assistantApp([{ say: 'Hello.' }], { tracing });
+
+    expect((await ask()).status).toBe(200);
+    await tracing.flush();
+    const spans = exporter.getFinishedSpans();
+    await tracing.close();
+
+    expect(spans.map((span) => span.name)).not.toContain('anthropic.messages.create');
+    const typeOf = (span: (typeof spans)[number]) => span.attributes['langfuse.observation.type'];
+    expect(spans.filter((span) => typeOf(span) === 'generation')).toHaveLength(1);
+  });
+
   it('[AI-4] without the keys no tracer is built, and a run records nothing even with a tracer listening', async () => {
     expect(
       loadConfig(env({ LLM_MODEL: 'a-small-model', LLM_API_KEY: KEY })).tracing,

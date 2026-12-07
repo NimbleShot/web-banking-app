@@ -264,6 +264,12 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
     2026-12-07 (SDK 1.32).
 28. The MCP SDK's client imports `pkce-challenge`, which is ESM-only: Jest needs it in
     `transformIgnorePatterns`' exceptions, like `jose`. Checked 2026-12-07 (SDK 1.32).
+29. `@anthropic-ai/sdk` records an OpenTelemetry span of its own for every API call once a tracer
+    provider is registered, with GenAI attributes, and `LangfuseSpanProcessor`'s default filter
+    exports any span with those. Behind LangChain's Langfuse handler, each model call then shows
+    twice: once in its run, and once as a separate trace with no user, doubling token and cost
+    totals. Pass `shouldExportSpan: ({ otelSpan }) => isLangfuseSpan(otelSpan)`. Checked
+    2026-12-07 (`@anthropic-ai/sdk` 1.17, Langfuse 6.2).
 
 ## Sources for these claims
 
