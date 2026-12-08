@@ -213,3 +213,9 @@
     animation: none;
   }
 }
+
+/* A document page named in a reply (RAG-6). */
+.chat-doc-link {
+  color: var(--text-accent);
+  overflow-wrap: anywhere;
+}

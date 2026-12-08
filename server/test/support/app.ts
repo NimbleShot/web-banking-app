@@ -14,6 +14,8 @@ import { InMemoryTransactionRepository } from '../../src/repositories/transactio
 import { InMemoryUserRepository } from '../../src/repositories/users';
 import { createTokenService } from '../../src/services/tokens';
 import { ManualClock } from './clock';
+import type { McpDoor } from '../../src/http/mcp';
+import type { TelegramDoor } from '../../src/http/telegram';
 
 const violations: ResponseViolation[] = [];
 
@@ -30,6 +32,12 @@ export const TEST_SECRETS = {
   LLM_API_KEY: 'llm-test-only-key-0123456789abcdef',
   /** Read only with CHAT_REPLIER=assistant; nothing is sent in tests. */
   LANGFUSE_SECRET_KEY: 'sk-lf-test-only-0123456789abcdef',
+  /** Read only with DOCUMENT_SEARCH=on; nothing is sent in tests. */
+  EMBEDDING_API_KEY: 'emb-test-only-key-0123456789abcdef',
+  /** Read only with DOCUMENT_SEARCH=on; the bot never reaches Telegram in tests. */
+  TELEGRAM_BOT_TOKEN: '123456:test-only-bot-token-0123456789abcdef',
+  /** Read only with DOCUMENT_SEARCH=on. */
+  TELEGRAM_WEBHOOK_SECRET: 'test-only-webhook-secret-0123456789abcdef',
 } as const;
 
 export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -58,6 +66,10 @@ export type TestAppOptions = {
   notifier?: Notifier;
   /** Writes the chat's replies; the fixed answers by default. */
   replier?: Replier;
+  /** The document bot's webhook (RAG-3); none by default. */
+  telegram?: TelegramDoor;
+  /** The MCP endpoint (RAG-4); none by default. */
+  mcp?: McpDoor;
 };
 
 /**
@@ -70,6 +82,8 @@ export function buildTestHarness({
   logger = createLogger('silent'),
   notifier,
   replier,
+  telegram,
+  mcp,
 }: TestAppOptions = {}) {
   const clock = new ManualClock();
   const outbox = new OutboxMailer();
@@ -89,6 +103,8 @@ export function buildTestHarness({
     tokens,
     ...(notifier && { notifier }),
     ...(replier && { replier }),
+    ...(telegram && { telegram }),
+    ...(mcp && { mcp }),
     onResponseViolation: (violation) => violations.push(violation),
   };
   return {

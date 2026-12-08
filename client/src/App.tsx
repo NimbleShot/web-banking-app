@@ -31,6 +31,11 @@ const router = createBrowserRouter([
       { path: '/transfer', element: <Transfer /> },
     ],
   },
+  // Public, no sign-in; the documents load with their screen only (RAG-6).
+  {
+    path: '/documents/:slug?',
+    lazy: async () => ({ Component: (await import('./screens/Documents')).Documents }),
+  },
   { path: '*', element: <Navigate to="/login" replace /> },
 ]);
 

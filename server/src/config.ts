@@ -23,10 +23,14 @@ export const DEV_CORS_ORIGIN = 'http://localhost:5173';
 export const RESEND_API_URL = 'https://api.resend.com';
 /** Langfuse's EU cloud when LANGFUSE_BASE_URL is unset (AI-4, docs/decisions/0020). */
 export const LANGFUSE_BASE_URL = 'https://cloud.langfuse.com';
+/** The embedding service when EMBEDDING_API_URL is unset (docs/decisions/0021). */
+export const OPENAI_API_URL = 'https://api.openai.com/v1';
 
 /** The shortest secret accepted, in UTF-8 bytes (docs/decisions/0010). */
 export const MIN_SECRET_BYTES = 32;
 
+/** Telegram accepts only letters, digits, "_" and "-" in a webhook secret. */
+export const GENERATE_WEBHOOK_SECRET = `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`;
 /** The command the start-up errors (and server/.env.example) give for making a secret. */
 export const GENERATE_SECRET = `node -p "require('node:crypto').randomBytes(${MIN_SECRET_BYTES}).toString('base64')"`;
 
@@ -61,6 +65,16 @@ export type AppConfig = {
    * Langfuse keys are. The secret key is redacted in logs.
    */
   tracing?: { publicKey: string; secretKey: string; baseUrl: string };
+  /**
+   * The embedding service for the document search (RAG-2, docs/decisions/0021), set exactly when
+   * `DOCUMENT_SEARCH=on`. The key is redacted in logs.
+   */
+  documentSearch?: { apiUrl: string; model: string; apiKey: string };
+  /**
+   * The document bot on Telegram (RAG-3, docs/decisions/0021), set exactly when the search is on
+   * and both Telegram values are set. Both are redacted in logs.
+   */
+  telegram?: { botToken: string; webhookSecret: string };
   /** How many proxies sit in front of the server (Express's `trust proxy`); 0 (the default) trusts none. */
   trustProxy: number;
   /**
@@ -130,12 +144,17 @@ function originProblem(
 }
 
 /**
- * LLM_API_URL is the address OpenAI's Chat Completions paths are added to, such as
+ * LLM_API_URL and EMBEDDING_API_URL are addresses OpenAI's API paths are added to, such as
  * `https://api.example.com/v1`: http(s), a path allowed, no query, fragment or credentials.
  * Production takes https only, except a loopback address (a local fake), so the key never
  * crosses a network in the clear.
  */
-function llmApiUrlProblem(value: string, nodeEnv: string): string | undefined {
+function apiUrlProblem(
+  name: string,
+  example: string,
+  value: string,
+  nodeEnv: string,
+): string | undefined {
   let url: URL | undefined;
   try {
     url = new URL(value);
@@ -151,11 +170,11 @@ function llmApiUrlProblem(value: string, nodeEnv: string): string | undefined {
     url.password !== ''
   ) {
     // The value isn't shown: a query or credentials in it can hold a key.
-    return 'LLM_API_URL must be an http(s) address with no query, fragment or credentials, such as https://api.example.com/v1';
+    return `${name} must be an http(s) address with no query, fragment or credentials, such as ${example}`;
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
   if (nodeEnv === 'production' && url.protocol !== 'https:' && !loopback) {
-    return 'LLM_API_URL must use https in production';
+    return `${name} must use https in production`;
   }
   return undefined;
 }
@@ -256,7 +275,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     const urlProblem =
       apiUrl === undefined
         ? "LLM_API_URL must be set when CHAT_REPLIER=llm (the model service's address, such as https://api.example.com/v1)"
-        : llmApiUrlProblem(apiUrl, nodeEnv);
+        : apiUrlProblem('LLM_API_URL', 'https://api.example.com/v1', apiUrl, nodeEnv);
     if (urlProblem) problems.push(urlProblem);
     if (model === undefined) {
       problems.push(
@@ -307,6 +326,63 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     else tracing = { publicKey, secretKey, baseUrl };
   }
 
+  // The document search (RAG-2) reads its embedding service only when switched on, so no other
+  // configuration is affected by these variables; the messages never show the key.
+  let documentSearch: AppConfig['documentSearch'];
+  const searchSwitch = read('DOCUMENT_SEARCH') ?? 'off';
+  if (searchSwitch !== 'on' && searchSwitch !== 'off') {
+    problems.push('DOCUMENT_SEARCH must be on or off');
+  } else if (searchSwitch === 'on') {
+    const apiUrl = (read('EMBEDDING_API_URL') ?? OPENAI_API_URL).replace(/\/$/, '');
+    const model = read('EMBEDDING_MODEL');
+    const apiKey = read('EMBEDDING_API_KEY');
+    const urlProblem = apiUrlProblem('EMBEDDING_API_URL', OPENAI_API_URL, apiUrl, nodeEnv);
+    if (urlProblem) problems.push(urlProblem);
+    if (model === undefined) {
+      problems.push(
+        'EMBEDDING_MODEL must be set when DOCUMENT_SEARCH=on (the embedding model the document index was built with, such as text-embedding-3-small)',
+      );
+    }
+    if (apiKey === undefined) {
+      problems.push(
+        'EMBEDDING_API_KEY must be set when DOCUMENT_SEARCH=on (an API key for the embedding service)',
+      );
+    }
+    if (!urlProblem && model !== undefined && apiKey !== undefined) {
+      documentSearch = { apiUrl, model, apiKey };
+    }
+  }
+
+  // The Telegram bot (RAG-3) answers from the search with the assistant's model, so its values
+  // are read only with the search on; both or neither. No message shows either value.
+  let telegram: AppConfig['telegram'];
+  const botToken = searchSwitch === 'on' ? read('TELEGRAM_BOT_TOKEN') : undefined;
+  const webhookSecret = searchSwitch === 'on' ? read('TELEGRAM_WEBHOOK_SECRET') : undefined;
+  if ((botToken === undefined) !== (webhookSecret === undefined)) {
+    problems.push(
+      `${botToken === undefined ? 'TELEGRAM_BOT_TOKEN' : 'TELEGRAM_WEBHOOK_SECRET'} must be set too: the Telegram bot needs its token and its webhook secret, or neither`,
+    );
+  } else if (botToken !== undefined && webhookSecret !== undefined) {
+    let fine = true;
+    if (!/^\d+:[\w-]{20,}$/.test(botToken)) {
+      problems.push('TELEGRAM_BOT_TOKEN must be the token @BotFather gave, such as 123456:ABC-…');
+      fine = false;
+    }
+    if (!/^[\w-]{32,256}$/.test(webhookSecret)) {
+      problems.push(
+        `TELEGRAM_WEBHOOK_SECRET must be 32 to 256 letters, digits, "_" or "-"; generate one with: ${GENERATE_WEBHOOK_SECRET}`,
+      );
+      fine = false;
+    }
+    if (chatReplier !== 'assistant') {
+      problems.push(
+        "TELEGRAM_BOT_TOKEN needs CHAT_REPLIER=assistant: the bot answers with the assistant's model (LLM_MODEL, LLM_API_KEY)",
+      );
+      fine = false;
+    }
+    if (fine) telegram = { botToken, webhookSecret };
+  }
+
   const rawTrustProxy = read('TRUST_PROXY');
   let trustProxy = 0;
   if (rawTrustProxy !== undefined) {
@@ -339,6 +415,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     ...(llm && { llm }),
     ...(assistant && { assistant }),
     ...(tracing && { tracing }),
+    ...(documentSearch && { documentSearch }),
+    ...(telegram && { telegram }),
     jwtSecret,
     passcodeSecret,
     trustProxy,

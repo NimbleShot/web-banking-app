@@ -8,7 +8,12 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --enable-source-maps dist/server.js",
     "test": "jest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "draft:documents": "node --env-file-if-exists=.env --import tsx scripts/draft-documents.ts",
+    "ingest:documents": "node --env-file-if-exists=.env --import tsx scripts/ingest-documents.ts",
+    "eval:search": "node --env-file-if-exists=.env --import tsx scripts/eval-search.ts",
+    "bot": "node --env-file-if-exists=.env --import tsx scripts/telegram-bot.ts",
+    "telegram:webhook": "node --env-file-if-exists=.env --import tsx scripts/telegram-webhook.ts"
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
@@ -31,6 +36,7 @@
     "@langchain/langgraph-checkpoint-mongodb": "1.5.2",
     "@langfuse/langchain": "6.2.0",
     "@langfuse/otel": "6.2.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@opentelemetry/api": "1.9.1",
     "@opentelemetry/sdk-trace-node": "2.12.0",
     "argon2": "^0.45.2",
@@ -38,13 +44,15 @@
     "express": "^5.3.0",
     "express-openapi-validator": "^5.6.2",
     "express-rate-limit": "^8.7.4",
+    "grammy": "1.48.0",
     "helmet": "^8.3.0",
     "jose": "^6.2.17",
     "mongoose": "^9.12.2",
     "openai": "^7.65.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
-    "socket.io": "^4.8.4"
+    "socket.io": "^4.8.4",
+    "zod": "4.6.7"
   },
   "jest": {
     "testEnvironment": "node",
@@ -74,7 +82,7 @@
       ]
     },
     "transformIgnorePatterns": [
-      "/node_modules/(?!(jose/|mongodb/lib/runtime_adapters\\.js$))"
+      "/node_modules/(?!(jose/|pkce-challenge/|mongodb/lib/runtime_adapters\\.js$))"
     ],
     "setupFilesAfterEnv": [
       "<rootDir>/test/support/setup.ts"

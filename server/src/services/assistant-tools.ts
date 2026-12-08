@@ -2,9 +2,12 @@
 // to the token's user: no tool takes a user, so nothing the model writes can point it at another
 // account. Arguments come from the model, so every one is checked here before it is used.
 import { tool } from '@langchain/core/tools';
+import type { Logger } from 'pino';
 import type { TransactionRepository } from '../repositories/transactions';
 import type { UserRepository } from '../repositories/users';
+import { documentPath } from './bank-documents';
 import type { TransferDraft } from './chat';
+import type { DocumentSearch, SearchHit } from './document-search';
 
 /** The most a transfer may carry, as the contract's TransferRequest allows: ₪1,000,000.00. */
 export const MAX_TRANSFER_AGOROT = 100_000_000;
@@ -147,4 +150,70 @@ export function accountTools(
   );
 
   return [getBalance, listTransactions, draftTransfer];
+}
+
+/** The longest query the document search takes, as for the other doors (RAG-3, RAG-4). */
+export const DOCUMENT_QUERY_CHARS = 500;
+/** Passages a search gives the model. */
+export const DOCUMENT_PASSAGES = 5;
+
+/** What the model is told when nothing in the documents is close enough. */
+export const NOT_COVERED = "The bank's documents don't cover this.";
+
+/**
+ * RAG-5 (docs/decisions/0022): the bank's public documents, the same search as the Telegram bot
+ * and MCP. It takes only the query the model writes and no user, so it reads nothing of anyone's
+ * account. Each passage carries its document page's path, which the chat shows as a link.
+ */
+export function documentTool(search: DocumentSearch, logger: Logger) {
+  return tool(
+    async (input: Record<string, unknown>, config) => {
+      const query = typeof input.query === 'string' ? input.query.trim() : '';
+      if (!query || query.length > DOCUMENT_QUERY_CHARS) {
+        throw new ToolRefusal(
+          `The query must be the topic in plain words, up to ${DOCUMENT_QUERY_CHARS} characters.`,
+        );
+      }
+      let hits: SearchHit[];
+      try {
+        hits = await search.search(query, {
+          limit: DOCUMENT_PASSAGES,
+          ...(config?.signal && { signal: config.signal }),
+        });
+      } catch (error) {
+        // The status and kind only, never the service's message or the query.
+        const { status, name } = error as { status?: number; name?: string };
+        logger.warn(
+          { tool: 'search_bank_documents', status, kind: name },
+          'document search failed',
+        );
+        throw new ToolRefusal('The documents could not be searched just now.');
+      }
+      if (hits.length === 0) return NOT_COVERED;
+      return JSON.stringify(
+        hits.map(({ title, slug, section, text }) => ({
+          document: title,
+          section,
+          link: documentPath(slug, section),
+          text,
+        })),
+      );
+    },
+    {
+      name: 'search_bank_documents',
+      description:
+        "Searches Parsec Bank's public documents (terms, fees, privacy, security, transfer limits, support and more) and returns the closest passages, best first, each with its document, section, link and text. Use it for any question about the bank's rules, fees or policies. It reads no account.",
+      schema: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description:
+              'The topic in plain words, such as "transfer fees". Never the customer\'s name, email or figures.',
+          },
+        },
+        required: ['query'],
+      },
+    },
+  );
 }

@@ -242,7 +242,8 @@ export interface paths {
          *     never see account data. The assistant (docs/decisions/0020) reads the signed-in user's own
          *     balance and transactions through tools that take no user, and may send a
          *     `transfer-draft` event: a transfer for the user to review and send on the send-money
-         *     screen. Nothing is sent by the chat. The assistant keeps the conversation itself
+         *     screen. With document search on (docs/decisions/0022) it also searches the bank's public
+         *     documents and names and links the ones it answers from. Nothing is sent by the chat. The assistant keeps the conversation itself
          *     (`getChatConversation`) and reads `history` from it, not from the request.
          *
          *     The `200` answer is a stream of server-sent events (`text/event-stream`). Each event is one

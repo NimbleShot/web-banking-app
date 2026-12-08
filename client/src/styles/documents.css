@@ -1,0 +1,99 @@
+/* The public documents (RAG-6): one wide card of readable text. */
+.doc-content {
+  align-items: flex-start;
+}
+
+.doc-card {
+  flex: 0 1 820px;
+}
+
+.doc-back {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+
+.doc-updated {
+  margin: 0 0 24px;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.doc-body {
+  color: var(--text-soft);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.doc-body p,
+.doc-body ul,
+.doc-body ol {
+  margin: 0 0 14px;
+}
+
+.doc-body li {
+  margin: 0 0 6px;
+}
+
+.doc-heading {
+  scroll-margin-top: 24px;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-weight: 600;
+}
+
+.doc-heading-2 {
+  margin: 32px 0 12px;
+  font-size: 19px;
+}
+
+.doc-heading-3 {
+  margin: 22px 0 8px;
+  font-size: 16px;
+}
+
+.doc-quote {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--field-focus);
+  border-radius: 8px;
+  background: var(--field-fill);
+  color: var(--text-muted);
+}
+
+.doc-body code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  color: var(--text-accent);
+}
+
+.doc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  columns: 2 240px;
+}
+
+.doc-list li {
+  margin: 0 0 10px;
+  break-inside: avoid;
+}
+
+.doc-body a,
+.doc-list a,
+.doc-back a {
+  color: var(--text-accent);
+}
+
+.header-docs {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.header-docs:hover,
+.header-docs:focus-visible {
+  color: var(--text);
+}

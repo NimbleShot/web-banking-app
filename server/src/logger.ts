@@ -13,6 +13,9 @@ const SECRET_PATHS = [
   'llm.apiKey',
   'assistant.apiKey',
   'tracing.secretKey',
+  'documentSearch.apiKey',
+  'telegram.botToken',
+  'telegram.webhookSecret',
 ].flatMap((key) => [key, `config.${key}`, `deps.config.${key}`]);
 
 /**
@@ -27,6 +30,8 @@ export function createLogger(level: LogLevel, destination?: DestinationStream): 
     redact: [
       'req.headers.authorization',
       'req.headers.cookie',
+      // The Telegram webhook's secret (RAG-3).
+      'req.headers["x-telegram-bot-api-secret-token"]',
       'res.headers["set-cookie"]',
       ...SECRET_PATHS,
     ],

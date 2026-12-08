@@ -5,6 +5,7 @@ import type { Clock } from '../clock';
 import { type AppConfig, ConfigError } from '../config';
 import { cannedReplier, type Replier } from './chat';
 import { createModelReplier } from './chat-model';
+import type { Tracing } from './tracing';
 
 /**
  * The fixed answers or the model service at LLM_API_URL (CB-2). The switch is exhaustive: another
@@ -41,6 +42,9 @@ export function buildReplier(
   logger: Logger,
   deps: { repositories: Pick<Repositories, 'users' | 'transactions'>; clock: Clock } & {
     client?: import('mongoose').mongo.MongoClient;
+    tracing?: Tracing;
+    /** The public documents' search, for the assistant's document tool (RAG-5). */
+    documents?: import('./document-search').DocumentSearch;
   },
 ): Promise<Replier> {
   if (config.chatReplier !== 'assistant') return Promise.resolve(createReplier(config, logger));

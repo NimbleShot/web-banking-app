@@ -30,6 +30,8 @@ Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged p
    | `parsec-bank-api` | `LLM_MODEL` | the model's name at its provider |
    | `parsec-bank-api` | `LLM_API_KEY` | the provider's API key (set a spending limit on the account) |
    | `parsec-bank-api` | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | the Langfuse project's keys, both or neither (docs/decisions/0020) |
+   | `parsec-bank-api` | `EMBEDDING_MODEL`, `EMBEDDING_API_KEY` | the embedding model `documents/index.json` was built with, and its service's key (set a spending limit on the account; docs/decisions/0021) |
+   | `parsec-bank-api` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | the bot's token from @BotFather and a generated secret, both or neither; after the deploy, point Telegram at the service with `npm run telegram:webhook -w server -- set https://<the web service's address>` |
    | `parsec-bank` | `VITE_API_URL` | `https://parsec-bank-api.onrender.com` (the web service's address) |
 
    The two addresses are `https://<service name>.onrender.com` unless the name was taken, in
@@ -41,6 +43,22 @@ Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged p
 3. The web service's log shows `"msg":"server listening"` with `"nodeEnv":"production"`,
    `"storage":"mongodb"` and `"address":"0.0.0.0"`. A server that starts without
    `NODE_ENV=production` listens on 127.0.0.1 only, so Render finds no port and the deploy fails.
+
+## The document endpoint for AI clients
+
+With `DOCUMENT_SEARCH=on`, the API serves the public documents over the Model Context Protocol at
+`https://<the web service's address>/mcp`: Streamable HTTP, no sign-in, two read-only tools
+(`search_bank_documents`, `get_bank_document`). An AI app adds it as a remote MCP server by that
+address. To check it after a deploy:
+
+```sh
+curl -s https://parsec-bank-api.onrender.com/mcp -X POST \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+The answer lists both tools. Each address may make 60 requests in 10 minutes, counted like the
+other limits, so the proxy count below matters here too.
 
 ## The proxy count
 

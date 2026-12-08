@@ -30,12 +30,14 @@ import {
 } from '@opentelemetry/sdk-trace-node';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { mongo } from 'mongoose';
-import { parseShekels, shekels } from '../src/services/assistant-tools';
+import { NOT_COVERED, parseShekels, shekels } from '../src/services/assistant-tools';
+import type { DocumentSearch } from '../src/services/document-search';
 import { cannedReplier } from '../src/services/chat';
 import { buildReplier } from '../src/services/create-replier';
 import type { Replier } from '../src/services/chat';
 import { buildTestHarness, TEST_SECRETS } from './support/app';
 import { bearer, CHAT, tokenFor } from './support/auth';
+import { COVERED, golden, goldenSearch, OFF_TOPIC } from './support/documents';
 import { ScriptedChatModel, type Turn } from './support/scripted-model';
 import { account, DANA, NOA, OMER, send, stateOf } from './support/transfers';
 
@@ -54,7 +56,13 @@ async function assistantApp(
     timeoutMs,
     checkpointer,
     tracing,
-  }: { timeoutMs?: number; checkpointer?: BaseCheckpointSaver; tracing?: Tracing } = {},
+    documents,
+  }: {
+    timeoutMs?: number;
+    checkpointer?: BaseCheckpointSaver;
+    tracing?: Tracing;
+    documents?: DocumentSearch;
+  } = {},
 ) {
   const lines: string[] = [];
   const logger = createLogger('trace', { write: (line: string) => void lines.push(line) });
@@ -78,6 +86,7 @@ async function assistantApp(
       logger,
       ...(timeoutMs !== undefined && { timeoutMs }),
       ...(tracing && { tracing }),
+      ...(documents && { documents }),
     });
     return model;
   };
@@ -502,6 +511,32 @@ describe('[AI-4] traces of the assistant runs', () => {
     expect(recorded).not.toContain(KEY);
   });
 
+  it("[AI-4] a model library's own call spans are not exported, so each model call is traced once, inside its run", async () => {
+    const exporter = new InMemorySpanExporter();
+    const tracing = startTracing(SETTINGS, exporter)!;
+    // What @anthropic-ai/sdk records around each API call once a tracer provider is registered:
+    // its own scope, a span named after the method, and GenAI attributes.
+    trace
+      .getTracer('com.anthropic.sdk.typescript')
+      .startSpan('anthropic.messages.create', {
+        attributes: {
+          'gen_ai.provider.name': 'anthropic',
+          'gen_ai.request.model': 'a-small-model',
+        },
+      })
+      .end();
+    const { ask } = await assistantApp([{ say: 'Hello.' }], { tracing });
+
+    expect((await ask()).status).toBe(200);
+    await tracing.flush();
+    const spans = exporter.getFinishedSpans();
+    await tracing.close();
+
+    expect(spans.map((span) => span.name)).not.toContain('anthropic.messages.create');
+    const typeOf = (span: (typeof spans)[number]) => span.attributes['langfuse.observation.type'];
+    expect(spans.filter((span) => typeOf(span) === 'generation')).toHaveLength(1);
+  });
+
   it('[AI-4] without the keys no tracer is built, and a run records nothing even with a tracer listening', async () => {
     expect(
       loadConfig(env({ LLM_MODEL: 'a-small-model', LLM_API_KEY: KEY })).tracing,
@@ -558,5 +593,122 @@ describe('[AI-4] traces of the assistant runs', () => {
     );
     expect(lines.join('')).not.toContain(SETTINGS.secretKey);
     expect(lines.join('')).not.toContain(KEY);
+  });
+});
+
+describe("[RAG-5] the assistant answers from the bank's documents", () => {
+  const ACCOUNT_TOOLS = ['draft_transfer', 'get_balance', 'list_transactions'];
+  type Found = { document: string; section: string; link: string; text: string };
+
+  it('[RAG-5] with document search the model also gets search_bank_documents, and a covered query returns passages with document, section and a page link, which stay on the server', async () => {
+    const search = goldenSearch();
+    const { ask, model } = await assistantApp(
+      [
+        { call: [{ name: 'search_bank_documents', args: { query: COVERED } }] },
+        { say: 'Sending money is free (Fee Schedule, /documents/fee-schedule).' },
+      ],
+      { documents: search },
+    );
+
+    const res = await ask(COVERED);
+
+    expect(res.status).toBe(200);
+    expect(model.bound.sort()).toEqual([...ACCOUNT_TOOLS, 'search_bank_documents'].sort());
+    expect(String(model.seen[0]![0]!.content)).toContain('search_bank_documents');
+    expect(search.embedder.asked).toEqual([[COVERED]]);
+    const [result] = toolResults(model, 2);
+    expect(result!.status).not.toBe('error');
+    const found = JSON.parse(String(result!.content)) as Found[];
+    expect(found.length).toBeGreaterThan(0);
+    for (const passage of found) {
+      expect(passage).toEqual({
+        document: expect.any(String),
+        section: expect.any(String),
+        link: expect.stringMatching(/^\/documents\/[a-z-]+#/),
+        text: expect.any(String),
+      });
+    }
+    const expected = golden.questions[0]!.expect;
+    expect(
+      found.some(({ link }) => expected.some((slug) => link.startsWith(`/documents/${slug}#`))),
+    ).toBe(true);
+    // Only the model's words reach the page, never a passage.
+    const events = eventsOf(res);
+    expect(wordsOf(events)).toBe('Sending money is free (Fee Schedule, /documents/fee-schedule).');
+    expect(res.text).not.toContain(found[0]!.text.slice(0, 40));
+  });
+
+  it("[RAG-5] a query the documents don't cover finds nothing; an empty or over-500-character query is refused and nothing is embedded for it", async () => {
+    const search = goldenSearch();
+    const { ask, model } = await assistantApp(
+      [
+        {
+          call: [
+            { name: 'search_bank_documents', args: { query: OFF_TOPIC } },
+            { name: 'search_bank_documents', args: { query: '   ' } },
+            { name: 'search_bank_documents', args: { query: 'x'.repeat(501) } },
+            { name: 'search_bank_documents', args: {} },
+          ],
+        },
+        { say: "The bank's documents don't cover that." },
+      ],
+      { documents: search },
+    );
+
+    const res = await ask('What is the capital of Australia?');
+
+    expect(res.status).toBe(200);
+    const [offTopic, blank, long, missing] = toolResults(model, 2);
+    expect(offTopic!.content).toBe(NOT_COVERED);
+    for (const result of [blank!, long!]) {
+      expect(result.status).toBe('error');
+      expect(String(result.content)).toMatch(/^Error: The query must be the topic in plain words/);
+    }
+    // No query at all is refused by the tool's schema before the tool runs.
+    expect(missing!.status).toBe('error');
+    expect(String(missing!.content)).toMatch(/did not match expected schema/);
+    expect(search.embedder.asked).toEqual([[OFF_TOPIC]]);
+  });
+
+  it("[RAG-5] a failing search goes back to the model as one plain sentence; the log keeps its status and kind, never the service's message or the query", async () => {
+    const failing: DocumentSearch = {
+      search: () =>
+        Promise.reject(
+          Object.assign(new Error('upstream said: key sk-test-only-0123 is over quota'), {
+            status: 429,
+          }),
+        ),
+    };
+    const { ask, model, lines } = await assistantApp(
+      [
+        { call: [{ name: 'search_bank_documents', args: { query: COVERED } }] },
+        { say: 'The documents could not be searched just now.' },
+      ],
+      { documents: failing },
+    );
+
+    const res = await ask(COVERED);
+
+    expect(res.status).toBe(200);
+    const [result] = toolResults(model, 2);
+    expect(result!.status).toBe('error');
+    expect(String(result!.content)).toMatch(
+      /^Error: The documents could not be searched just now\./,
+    );
+    const logged = lines.join('\n');
+    expect(logged).toContain('"document search failed"');
+    expect(logged).toContain('"status":429');
+    expect(logged).not.toContain('sk-test-only');
+    expect(logged).not.toContain(COVERED);
+  });
+
+  it('[RAG-5] without document search the tool is not offered and the rules do not mention it; the account tools are the same', async () => {
+    const { ask, model } = await assistantApp([{ say: 'Your balance is ₪1,234.56.' }]);
+
+    const res = await ask();
+
+    expect(res.status).toBe(200);
+    expect(model.bound.sort()).toEqual(ACCOUNT_TOOLS);
+    expect(String(model.seen[0]![0]!.content)).not.toContain('search_bank_documents');
   });
 });

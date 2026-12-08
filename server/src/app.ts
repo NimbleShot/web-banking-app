@@ -9,6 +9,8 @@ import { bearerAuthHandler } from './http/auth';
 import { corsForFrontEnd } from './http/cors';
 import { contractMiddleware, type ResponseViolation } from './http/contract';
 import { errorHandler, notFound } from './http/errors';
+import { createMcpEndpoint, type McpDoor } from './http/mcp';
+import { createTelegramWebhook, type TelegramDoor } from './http/telegram';
 import { createTestOutboxRouter } from './http/test-outbox';
 import type { Notifier } from './live';
 import type { Mailer } from './mail/mailer';
@@ -39,6 +41,10 @@ export type AppDeps = {
   notifier?: Notifier;
   /** Writes the help chat's replies (docs/decisions/0019); the fixed answers by default. */
   replier?: Replier;
+  /** The document bot's webhook (RAG-3, docs/decisions/0021); none unless configured. */
+  telegram?: TelegramDoor;
+  /** The documents for AI clients over MCP (RAG-4, docs/decisions/0021); none unless configured. */
+  mcp?: McpDoor;
   /** The one token service, when the caller shares it (server.ts, with the live connection). */
   tokens?: TokenService;
   /** Tests only: validate every response against the contract and report the ones that break it. */
@@ -69,6 +75,12 @@ export function createApp(deps: AppDeps, routes?: Router): Express {
   const bearerAuth = bearerAuthHandler(
     createAuthenticationService({ tokens, users: deps.repositories.users }),
   );
+  // Telegram's deliveries (RAG-3): not a contract operation, so ahead of the contract, which
+  // would answer it 404. It parses its own body, and only after the secret header is checked.
+  if (deps.telegram) app.use(createTelegramWebhook(deps.telegram, deps.logger));
+  // The MCP endpoint (RAG-4): the same, ahead of the contract with its own parser, after its
+  // per-address limit.
+  if (deps.mcp) app.use(createMcpEndpoint(deps.mcp, deps));
   // Test-only passcode route (ADR-0012): only for the in-memory outbox, never in production, and
   // ahead of the contract, which would answer it 404.
   if (deps.mailer instanceof OutboxMailer && deps.config.nodeEnv !== 'production') {

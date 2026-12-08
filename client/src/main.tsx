@@ -9,6 +9,7 @@ import './styles/layout.css';
 import './styles/forms.css';
 import './styles/dashboard.css';
 import './styles/chat.css';
+import './styles/documents.css';
 import { App } from './App';
 
 const root = document.getElementById('root');

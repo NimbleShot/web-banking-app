@@ -23,6 +23,12 @@ export const EMAIL_WINDOW_MS = 60 * 60 * 1000;
 /** Chat messages each account may send per window (CB-1, docs/decisions/0019). */
 export const CHAT_MESSAGE_LIMIT = 30;
 export const CHAT_WINDOW_MS = 60 * 60 * 1000;
+/**
+ * Requests to the public MCP endpoint per client address per window (RAG-4, docs/decisions/0021).
+ * A client's session takes a few (initialize, the tool list) and then one per tool call.
+ */
+export const MCP_REQUEST_LIMIT = 60;
+export const MCP_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * A sliding window kept in memory, read from the app's clock: per client, the times of the hits
@@ -119,6 +125,19 @@ function tooManyRequests(clock: Clock, store: Store, { giveBack = false } = {}) 
   };
 }
 
+/** What every address-keyed limiter shares: no rate headers, the client's address, the app's log. */
+function sharedOptions(logger: Logger) {
+  return {
+    standardHeaders: false,
+    legacyHeaders: false,
+    keyGenerator: (req: Request) => ipKeyGenerator(req.ip ?? ''),
+    logger: {
+      error: (error: unknown, message?: string) => logger.error({ err: error }, message),
+      warn: (error: unknown, message?: string) => logger.warn({ err: error }, message),
+    },
+  };
+}
+
 /**
  * Three limiters, each with its own store, so build them once per app: the credential limiter is
  * shared by its three operations, the email limiter by its three. Their client is `req.ip`, which
@@ -132,15 +151,7 @@ export function createRateLimiters({
   clock: Clock;
   logger: Logger;
 }): RateLimiters {
-  const shared = {
-    standardHeaders: false,
-    legacyHeaders: false,
-    keyGenerator: (req: Request) => ipKeyGenerator(req.ip ?? ''),
-    logger: {
-      error: (error: unknown, message?: string) => logger.error({ err: error }, message),
-      warn: (error: unknown, message?: string) => logger.warn({ err: error }, message),
-    },
-  };
+  const shared = sharedOptions(logger);
   const credentialStore = new SlidingWindowStore(clock, CREDENTIAL_WINDOW_MS);
   const emailStore = new SlidingWindowStore(clock, EMAIL_WINDOW_MS);
   const chatStore = new SlidingWindowStore(clock, CHAT_WINDOW_MS);
@@ -173,4 +184,25 @@ export function createRateLimiters({
       limit: CHAT_MESSAGE_LIMIT,
     }),
   };
+}
+
+/**
+ * The MCP endpoint's limiter (RAG-4): every request from one client address counts, except the
+ * 429s it answers itself. Its own store, so build it once per app.
+ */
+export function createMcpRateLimiter({
+  clock,
+  logger,
+}: {
+  clock: Clock;
+  logger: Logger;
+}): RequestHandler {
+  const store = new SlidingWindowStore(clock, MCP_WINDOW_MS);
+  return rateLimit({
+    ...sharedOptions(logger),
+    store,
+    handler: tooManyRequests(clock, store, { giveBack: true }),
+    windowMs: MCP_WINDOW_MS,
+    limit: MCP_REQUEST_LIMIT,
+  });
 }
