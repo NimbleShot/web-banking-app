@@ -86,14 +86,27 @@
   color: var(--text-accent);
 }
 
-.header-docs {
-  margin-left: auto;
+/* The links beside the bank's name, at the header's left */
+.header-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  align-items: center;
+}
+
+.header-nav {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+}
+
+.header-link {
   color: var(--text-muted);
   font-size: 14px;
   text-decoration: none;
 }
 
-.header-docs:hover,
-.header-docs:focus-visible {
+.header-link:hover,
+.header-link:focus-visible {
   color: var(--text);
 }

@@ -57,9 +57,9 @@ If you think someone else knows your password, reset it at once, then tell suppo
 
 ## 6. Find answers first
 
-Many questions are answered in these public documents. You can also use the Telegram bot, which answers questions only from these documents and names its sources. It does not need an account and cannot see any account.
+Many questions are answered in these public documents. You can also ask the document assistant, in the chat on the sign-in screen and the document pages or through the Telegram bot. It answers questions only from these documents and names its sources. It does not need an account and cannot see any account.
 
-Each Telegram chat may ask 10 questions an hour, with each question up to 500 characters long.
+Each network (IP) address in the web app, and each Telegram chat, may ask 10 questions an hour, with each question up to 500 characters long.
 
 Using these resources first may give you a faster answer than waiting for an email reply.
 

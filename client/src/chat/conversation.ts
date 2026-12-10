@@ -20,6 +20,8 @@ export const HISTORY_MESSAGES = 20;
 export const HISTORY_ENTRY_CHARACTERS = 2000;
 /** The longest question the contract takes. */
 export const QUESTION_CHARACTERS = 1000;
+/** The longest question the visitor chat takes (RAG-7). */
+export const DOCUMENT_QUESTION_CHARACTERS = 500;
 
 /**
  * The earlier messages to send with the next question: the newest 20 that have text and aren't

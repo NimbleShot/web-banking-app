@@ -23,6 +23,9 @@ export const EMAIL_WINDOW_MS = 60 * 60 * 1000;
 /** Chat messages each account may send per window (CB-1, docs/decisions/0019). */
 export const CHAT_MESSAGE_LIMIT = 30;
 export const CHAT_WINDOW_MS = 60 * 60 * 1000;
+/** The visitor chat's questions per client address per hour (RAG-7), as a Telegram chat's. */
+export const DOCUMENT_QUESTION_LIMIT = 10;
+export const DOCUMENT_QUESTION_WINDOW_MS = 60 * 60 * 1000;
 /**
  * Requests to the public MCP endpoint per client address per window (RAG-4, docs/decisions/0021).
  * A client's session takes a few (initialize, the tool list) and then one per tool call.
@@ -107,6 +110,11 @@ export type RateLimiters = {
    * (docs/decisions/0019), except the 429s it answers itself. Mounted after the token check.
    */
   chat: RequestHandler;
+  /**
+   * Counts every visitor-chat question from one client address (RAG-7), except the 429s it
+   * answers itself.
+   */
+  documents: RequestHandler;
 };
 
 /**
@@ -125,12 +133,17 @@ function tooManyRequests(clock: Clock, store: Store, { giveBack = false } = {}) 
   };
 }
 
+/** The client's address as the limiters count it: an IPv6 address by its /56 network. */
+export function clientKey(req: Request): string {
+  return ipKeyGenerator(req.ip ?? '');
+}
+
 /** What every address-keyed limiter shares: no rate headers, the client's address, the app's log. */
 function sharedOptions(logger: Logger) {
   return {
     standardHeaders: false,
     legacyHeaders: false,
-    keyGenerator: (req: Request) => ipKeyGenerator(req.ip ?? ''),
+    keyGenerator: clientKey,
     logger: {
       error: (error: unknown, message?: string) => logger.error({ err: error }, message),
       warn: (error: unknown, message?: string) => logger.warn({ err: error }, message),
@@ -139,10 +152,10 @@ function sharedOptions(logger: Logger) {
 }
 
 /**
- * Three limiters, each with its own store, so build them once per app: the credential limiter is
+ * Four limiters, each with its own store, so build them once per app: the credential limiter is
  * shared by its three operations, the email limiter by its three. Their client is `req.ip`, which
- * is the socket's address unless the app was told how many proxies to trust. The chat limiter's
- * client is the signed-in user.
+ * is the socket's address unless the app was told how many proxies to trust; the documents
+ * limiter's client is the same address. The chat limiter's client is the signed-in user.
  */
 export function createRateLimiters({
   clock,
@@ -155,6 +168,7 @@ export function createRateLimiters({
   const credentialStore = new SlidingWindowStore(clock, CREDENTIAL_WINDOW_MS);
   const emailStore = new SlidingWindowStore(clock, EMAIL_WINDOW_MS);
   const chatStore = new SlidingWindowStore(clock, CHAT_WINDOW_MS);
+  const documentStore = new SlidingWindowStore(clock, DOCUMENT_QUESTION_WINDOW_MS);
   return {
     credentials: rateLimit({
       ...shared,
@@ -182,6 +196,13 @@ export function createRateLimiters({
       handler: tooManyRequests(clock, chatStore, { giveBack: true }),
       windowMs: CHAT_WINDOW_MS,
       limit: CHAT_MESSAGE_LIMIT,
+    }),
+    documents: rateLimit({
+      ...shared,
+      store: documentStore,
+      handler: tooManyRequests(clock, documentStore, { giveBack: true }),
+      windowMs: DOCUMENT_QUESTION_WINDOW_MS,
+      limit: DOCUMENT_QUESTION_LIMIT,
     }),
   };
 }

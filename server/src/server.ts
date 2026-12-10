@@ -32,6 +32,7 @@ async function main(): Promise<void> {
   }
   let replier: Awaited<ReturnType<typeof buildReplier>>;
   let telegram: TelegramDoor | undefined;
+  let documents: import('./services/document-answers').DocumentAnswerer | undefined;
   let mcp: McpDoor | undefined;
   try {
     replier = await buildReplier(config, logger, {
@@ -42,18 +43,22 @@ async function main(): Promise<void> {
       // The assistant searches the same documents as the other doors (RAG-5).
       ...(documentSearch && { documents: documentSearch }),
     });
-    // The document bot (RAG-3) loads its libraries only when configured; it asks Telegram who it
-    // is in the background, so Telegram can't hold up the start.
-    if (config.telegram && documentSearch) {
-      const { buildTelegramDoor } =
+    // The document answerer (RAG-3, RAG-7) loads its libraries only when configured. One for
+    // the Telegram bot and the visitor chat, so the day's answer cap counts both. The bot asks
+    // Telegram who it is in the background, so Telegram can't hold up the start.
+    if (config.assistant && documentSearch) {
+      const { buildTelegramDoor, documentAnswerer } =
         // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only when configured
         require('./services/document-bot') as typeof import('./services/document-bot');
-      telegram = buildTelegramDoor(config, {
+      documents = documentAnswerer(config, {
         search: documentSearch,
         clock: systemClock,
         logger,
         ...(tracing && { tracing }),
       });
+      if (config.telegram) {
+        telegram = buildTelegramDoor(config.telegram, { answerer: documents, logger });
+      }
     }
     // The MCP endpoint (RAG-4) comes with document search; its SDK loads only then.
     if (documentSearch) {
@@ -91,6 +96,7 @@ async function main(): Promise<void> {
       replier,
       ...(telegram && { telegram }),
       ...(mcp && { mcp }),
+      ...(documents && { documents }),
     });
   } catch (error) {
     // An open database connection would keep the process alive after the failure.

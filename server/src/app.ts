@@ -22,7 +22,35 @@ import type { UserRepository } from './repositories/users';
 import { createRoutes } from './routes';
 import { createAuthenticationService } from './services/authentication';
 import { cannedReplier, type Replier } from './services/chat';
+import type { DocumentAnswerer } from './services/document-answers';
 import { createTokenService, type TokenService } from './services/tokens';
+
+/** Requests whose log line must not name the client's address: the visitor chat's (RAG-7). */
+const isAnonymous = (url: string | undefined) => url?.startsWith('/api/v1/documents/') ?? false;
+
+/**
+ * The only headers an anonymous request's line keeps. An allowlist, since proxies name the
+ * client's address in headers of their own (X-Forwarded-For, X-Real-IP, X-Envoy-External-Address,
+ * …) that no list of them can be sure to cover.
+ */
+const ANONYMOUS_HEADERS = ['content-type', 'content-length', 'accept'];
+
+/** A serialized request without its address, for the anonymous requests; others as they are. */
+function withoutAddress(req: {
+  url?: string;
+  headers?: Record<string, unknown>;
+  remoteAddress?: unknown;
+  remotePort?: unknown;
+}) {
+  if (!isAnonymous(req.url)) return req;
+  const rest = { ...req };
+  delete rest.remoteAddress;
+  delete rest.remotePort;
+  const headers = Object.fromEntries(
+    Object.entries(req.headers ?? {}).filter(([name]) => ANONYMOUS_HEADERS.includes(name)),
+  );
+  return { ...rest, headers };
+}
 
 export type Repositories = {
   users: UserRepository;
@@ -45,6 +73,11 @@ export type AppDeps = {
   telegram?: TelegramDoor;
   /** The documents for AI clients over MCP (RAG-4, docs/decisions/0021); none unless configured. */
   mcp?: McpDoor;
+  /**
+   * Answers the visitor chat's questions from the public documents (RAG-7, docs/decisions/0023);
+   * without it that operation answers 503.
+   */
+  documents?: DocumentAnswerer;
   /** The one token service, when the caller shares it (server.ts, with the live connection). */
   tokens?: TokenService;
   /** Tests only: validate every response against the contract and report the ones that break it. */
@@ -65,8 +98,14 @@ export function createApp(deps: AppDeps, routes?: Router): Express {
   app.set('trust proxy', deps.config.trustProxy);
   // Each request's line names the client address the rate limits count, so the proxy count can be
   // checked on the host with a forged X-Forwarded-For (DP-5).
+  // The visitor chat's request line names no address in any form (RAG-7, docs/decisions/0023):
+  // its answer line carries only a keyed hash, which the address beside it would undo.
   app.use(
-    pinoHttp({ logger: deps.logger, customProps: (req) => ({ clientIp: (req as Request).ip }) }),
+    pinoHttp({
+      logger: deps.logger,
+      customProps: (req) => (isAnonymous(req.url) ? {} : { clientIp: (req as Request).ip }),
+      serializers: { req: withoutAddress },
+    }),
   );
   // Ahead of the contract, so error answers carry these headers too and the front end's
   // preflights (OPTIONS, which the contract doesn't list) are answered here (SEC-3).

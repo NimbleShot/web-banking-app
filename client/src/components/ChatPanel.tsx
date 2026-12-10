@@ -4,7 +4,7 @@ import { useChat } from '../chat/chat';
 import { draftState } from '../chat/draft';
 import { documentLinks } from '../documents/markdown';
 import { formatBalance } from '../format';
-import { QUESTION_CHARACTERS } from '../chat/conversation';
+import { DOCUMENT_QUESTION_CHARACTERS, QUESTION_CHARACTERS } from '../chat/conversation';
 import { GlassCard } from './GlassCard';
 import { ChatIcon, SendIcon } from './icons';
 
@@ -21,14 +21,23 @@ function ReplyText({ text }: { text: string }) {
   );
 }
 
+/** What the panel says before the first question, by whose chat it is. */
+const HINTS = {
+  assistant:
+    'Ask about sending money, the emailed passcode, a forgotten password or keeping your account safe.',
+  documents:
+    "Ask about Parsec Bank's fees, transfers, security, privacy or support. I answer from the bank's public documents, with links, and can't see any account.",
+} as const;
+
 /**
- * CB-3: the help chat on the signed-in screens, a button at the bottom right that opens a panel.
- * The conversation is the visit's (ChatProvider); the panel only shows it and takes questions.
+ * CB-3: the help chat, a button at the bottom right that opens a panel. The conversation is the
+ * visit's (ChatProvider, or VisitorChatProvider for someone not signed in, RAG-7); the panel only
+ * shows it and takes questions.
  */
-export function ChatPanel() {
+export function ChatPanel({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const chat = useChat();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [draft, setDraft] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -98,12 +107,7 @@ export function ChatPanel() {
               )}
             </div>
             <ol ref={log} className="chat-log" aria-live="polite" aria-busy={busy}>
-              {chat.entries.length === 0 && (
-                <li className="chat-hint">
-                  Ask about sending money, the emailed passcode, a forgotten password or keeping
-                  your account safe.
-                </li>
-              )}
+              {chat.entries.length === 0 && <li className="chat-hint">{HINTS[chat.kind]}</li>}
               {chat.entries.map((entry, index) => (
                 <li
                   // Entries are only ever added at the end, so the position is a stable key.
@@ -146,7 +150,9 @@ export function ChatPanel() {
                 ref={box}
                 className="input chat-input"
                 rows={2}
-                maxLength={QUESTION_CHARACTERS}
+                maxLength={
+                  chat.kind === 'documents' ? DOCUMENT_QUESTION_CHARACTERS : QUESTION_CHARACTERS
+                }
                 placeholder="Ask a question"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}

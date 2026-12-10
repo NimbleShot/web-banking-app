@@ -273,6 +273,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the public documents
+         * @description Answers `question` from the bank's public documents only, for anyone: it takes no token,
+         *     ignores one that is sent, and never sees an account (docs/decisions/0023). The closest
+         *     passages are found by meaning; when none is close enough the answer says the documents
+         *     don't cover it and no model is called. Otherwise the model answers from those passages,
+         *     citing them as [1], [2], and the answer ends with a `Sources:` list naming each cited
+         *     document and section with a link to its page. Nothing is kept between questions.
+         *
+         *     Each client address may ask 10 questions an hour; this and the Telegram bot together give
+         *     300 answers a day, after which the answer says so. With document search off this answers
+         *     `503`.
+         */
+        post: operations["askDocuments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -446,6 +475,17 @@ export interface components {
              *     only when the user sends that form (docs/decisions/0020).
              */
             amount: number;
+        };
+        DocumentQuestion: {
+            /** @description The question, in plain words; not only spaces. */
+            question: string;
+        };
+        DocumentAnswer: {
+            /**
+             * @description Plain text. A cited answer ends with `Sources:` and, per cited section, a line
+             *     `• [n] Document › Section` followed by the section's page address.
+             */
+            answer: string;
         };
         /**
          * @description The error catalogue. Clients branch on `code`, never on `title` or `detail`.
@@ -887,6 +927,42 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    askDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocumentQuestion"];
+            };
+        };
+        responses: {
+            /** @description The answer, with its sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentAnswer"];
+                };
+            };
+            400: components["responses"]["ValidationFailed"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description Document search is off, or the answer could not be written just now. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
 }

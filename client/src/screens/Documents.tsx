@@ -6,6 +6,7 @@ import { GlassCard } from '../components/GlassCard';
 import { Page } from '../components/Page';
 import { DOCUMENTS } from '../documents/library';
 import { type Block, parseInline } from '../documents/markdown';
+import { SiteChat } from '../chat/SiteChat';
 
 /** The id a `#fragment` names; a malformed escape (`#100%`) is taken as written, not a crash. */
 function fragmentId(hash: string): string {
@@ -75,7 +76,16 @@ function DocumentList() {
   );
 }
 
+/** RAG-6: the documents, with the site's chat. */
 export function Documents() {
+  return (
+    <SiteChat>
+      <DocumentsPage />
+    </SiteChat>
+  );
+}
+
+function DocumentsPage() {
   const { slug } = useParams();
   const { hash } = useLocation();
   const shown = slug === undefined ? undefined : DOCUMENTS.find((d) => d.slug === slug);

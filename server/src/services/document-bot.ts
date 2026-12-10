@@ -2,6 +2,7 @@
 // private text messages with the document answerer. Telegram reaches it through the webhook
 // (src/http/telegram.ts) in production, or by long polling (scripts/telegram-bot.ts) locally.
 // Loaded only when the bot is configured.
+import { createHmac } from 'node:crypto';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { Bot, type Transformer } from 'grammy';
 import type { BotFullInfo } from 'grammy/types';
@@ -53,13 +54,17 @@ export function createDocumentBot(deps: {
   return bot;
 }
 
-/** The answerer with the assistant's model: no thinking, a short answer, one retry. */
+/**
+ * The answerer with the assistant's model: no thinking, a short answer, one retry. One per
+ * server, shared by the Telegram bot and the web app's visitor chat, so their day's answers are
+ * counted together.
+ */
 export function documentAnswerer(
-  config: Pick<AppConfig, 'assistant' | 'telegram'>,
+  config: Pick<AppConfig, 'assistant' | 'telegram' | 'passcodeSecret'>,
   deps: { search: DocumentSearch; clock: Clock; logger: Logger; tracing?: Tracing },
 ): DocumentAnswerer {
-  if (!config.assistant || !config.telegram) {
-    throw new Error('The document bot needs the assistant model and the Telegram settings');
+  if (!config.assistant) {
+    throw new Error("The document answerer needs the assistant's model");
   }
   const model = new ChatAnthropic({
     model: config.assistant.model,
@@ -73,8 +78,12 @@ export function documentAnswerer(
   return createDocumentAnswerer({
     ...deps,
     model,
-    // Keys the hash of a chat's id in logs and traces.
-    idKey: config.telegram.webhookSecret,
+    // Keys the hash of an asker's id in logs and traces: the webhook secret, as before the web
+    // door existed, so a Telegram chat's hash stays the same; without the bot, a key derived from
+    // the passcode secret for this use only, so it never keys anything the passcodes do.
+    idKey:
+      config.telegram?.webhookSecret ??
+      createHmac('sha256', config.passcodeSecret).update('document-asker').digest('hex'),
   });
 }
 
@@ -108,13 +117,13 @@ export function telegramDoor(bot: Bot, secret: string, logger: Logger): Telegram
 
 /** The server's Telegram door: the document bot behind the webhook's secret. */
 export function buildTelegramDoor(
-  config: Pick<AppConfig, 'assistant' | 'telegram'>,
-  deps: { search: DocumentSearch; clock: Clock; logger: Logger; tracing?: Tracing },
+  telegram: NonNullable<AppConfig['telegram']>,
+  deps: { answerer: DocumentAnswerer; logger: Logger },
 ): TelegramDoor {
   const bot = createDocumentBot({
-    token: config.telegram!.botToken,
-    answerer: documentAnswerer(config, deps),
+    token: telegram.botToken,
+    answerer: deps.answerer,
     logger: deps.logger,
   });
-  return telegramDoor(bot, config.telegram!.webhookSecret, deps.logger);
+  return telegramDoor(bot, telegram.webhookSecret, deps.logger);
 }

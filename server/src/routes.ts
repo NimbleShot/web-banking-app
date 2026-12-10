@@ -5,7 +5,7 @@ import { authenticatedUserId } from './http/auth';
 import { finiteQueryNumbers } from './http/contract';
 import { unauthorizedProblem } from './http/errors';
 import { type Problem, problem, sendProblem } from './http/problem';
-import { createRateLimiters } from './http/rate-limits';
+import { clientKey, createRateLimiters } from './http/rate-limits';
 import { createAccountService } from './services/accounts';
 import { createLoginService } from './services/login';
 import { createPasscodeService } from './services/passcodes';
@@ -54,7 +54,7 @@ export type RouteDeps = Pick<AppDeps, 'config' | 'clock' | 'logger' | 'mailer' |
   notifier: Notifier;
   /** Writes the help chat's replies (docs/decisions/0019). */
   replier: Replier;
-};
+} & Pick<AppDeps, 'documents'>;
 
 /**
  * The contract's operations. The contract chain has validated every request body before a
@@ -294,6 +294,29 @@ export function createRoutes(deps: RouteDeps): Router {
   router.delete('/api/v1/chat', async (_req, res) => {
     await deps.replier.forget?.({ userId: authenticatedUserId(res) });
     res.status(204).end();
+  });
+
+  // RAG-7: a visitor's question to the public documents (docs/decisions/0023). No token is read:
+  // the contract leaves it open, and the answerer sees no account. Limited per client address;
+  // the answerer counts the day's answers with the Telegram bot's. The address reaches the
+  // answerer only to be hashed, and neither the question nor the answer is logged.
+  router.post('/api/v1/documents/questions', limits.documents, async (req, res) => {
+    if (!deps.documents) {
+      sendProblem(res, problem(503, 'CHAT_UNAVAILABLE', 'The chat is unavailable'));
+      return;
+    }
+    const { question } = req.body as Schemas['DocumentQuestion'];
+    const { text, outcome } = await deps.documents.answer(question, clientKey(req), 'web');
+    if (outcome === 'failed') {
+      sendProblem(res, problem(503, 'CHAT_UNAVAILABLE', 'The chat is unavailable'));
+      return;
+    }
+    if (outcome === 'chat-limit') {
+      res.setHeader('Retry-After', '3600');
+      sendProblem(res, problem(429, 'RATE_LIMITED', 'Too many requests'));
+      return;
+    }
+    res.json({ answer: text } satisfies Schemas['DocumentAnswer']);
   });
 
   return router;

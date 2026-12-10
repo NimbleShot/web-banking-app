@@ -117,7 +117,7 @@ export const CATALOG: readonly Entry[] = [
     slug: 'customer-support',
     title: 'Customer Support',
     covers:
-      'how to reach support, hours, reply times, what to include, what support will never ask for, where to find answers first (these documents, the Telegram bot)',
+      'how to reach support, hours, reply times, what to include, what support will never ask for, where to find answers first (these documents, the document assistant in the web app chat and on Telegram)',
   },
   {
     slug: 'service-availability',

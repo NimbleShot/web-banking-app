@@ -60,9 +60,21 @@ Answer only from the numbered excerpts of Parsec Bank's public documents in the 
 export type AnswerOutcome =
   'answered' | 'not-covered' | 'too-long' | 'chat-limit' | 'daily-limit' | 'failed';
 
+/** Where a question came from: a Telegram chat, or the web app's visitor chat (RAG-7). */
+export type AskerChannel = 'telegram' | 'web';
+
+const CHANNEL_PREFIX: Record<AskerChannel, string> = { telegram: 'tg', web: 'web' };
+
 export type DocumentAnswerer = {
-  /** The reply to send to `chatId`'s question, and what happened. Never throws. */
-  answer(question: string, chatId: string): Promise<{ text: string; outcome: AnswerOutcome }>;
+  /**
+   * The reply to `askerId`'s question, and what happened. Never throws. The id (a Telegram chat
+   * id, a client address) is counted and traced only as a keyed hash, never kept as it is.
+   */
+  answer(
+    question: string,
+    askerId: string,
+    channel?: AskerChannel,
+  ): Promise<{ text: string; outcome: AnswerOutcome }>;
 };
 
 type Excerpt = Pick<SearchHit, 'id' | 'slug' | 'title' | 'section' | 'score' | 'link'>;
@@ -132,7 +144,7 @@ export function createDocumentAnswerer(deps: {
   model: BaseChatModel;
   clock: Clock;
   logger: Logger;
-  /** Keys the chat id's hash, so traces and logs carry no Telegram id. */
+  /** Keys the asker id's hash, so traces and logs carry no Telegram id or address. */
   idKey: string;
   tracing?: Tracing;
   timeoutMs?: number;
@@ -150,9 +162,11 @@ export function createDocumentAnswerer(deps: {
       const excerpts = await retriever.invoke(question, config);
       if (excerpts.length === 0)
         return { text: REPLIES.notCovered, outcome: 'not-covered', hits: 0 };
-      if (perDay.increment('all').totalHits > ANSWERS_PER_DAY) {
+      // Only answers count: a refusal adds no hit, so the cap reopens a day after its answers.
+      if ((perDay.get('all')?.totalHits ?? 0) >= ANSWERS_PER_DAY) {
         return { text: REPLIES.dailyLimit, outcome: 'daily-limit', hits: excerpts.length };
       }
+      perDay.increment('all');
       let answer = '';
       for await (const chunk of await deps.model.stream(promptFor(question, excerpts), config)) {
         answer += textOf(chunk);
@@ -162,9 +176,10 @@ export function createDocumentAnswerer(deps: {
   ).withConfig({ runName: 'document-answer' });
 
   return {
-    async answer(raw, chatId) {
+    async answer(raw, askerId, channel = 'telegram') {
       const question = raw.trim();
-      const asker = `tg-${createHmac('sha256', deps.idKey).update(chatId).digest('hex').slice(0, 16)}`;
+      const hash = createHmac('sha256', deps.idKey).update(askerId).digest('hex').slice(0, 16);
+      const asker = `${CHANNEL_PREFIX[channel]}-${hash}`;
       const started = deps.clock.now().getTime();
       const log = (outcome: AnswerOutcome, extra: object = {}) =>
         deps.logger.info(
@@ -184,7 +199,7 @@ export function createDocumentAnswerer(deps: {
           callbacks:
             deps.tracing?.handlersFor(
               { userId: asker },
-              { sessionId: `telegram:${asker}`, tags: ['document-assistant'] },
+              { sessionId: `${channel}:${asker}`, tags: ['document-assistant', channel] },
             ) ?? [],
           signal: AbortSignal.timeout(deps.timeoutMs ?? ANSWER_TIMEOUT_MS),
         });

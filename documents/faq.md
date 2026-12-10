@@ -79,7 +79,7 @@ Signed-in customers can use a chat assistant, powered by an AI language model. I
 
 ### Can I use the document assistant without an account?
 
-Yes. Anyone can ask questions about our public documents through the Telegram bot. It answers only from those documents and names its sources. It cannot see any account. Each Telegram chat may ask 10 questions an hour, with up to 500 characters per question.
+Yes. Anyone can ask questions about our public documents in the chat on the sign-in screen and the document pages, or through the Telegram bot. It answers only from those documents and names its sources. It cannot see any account. Each network (IP) address in the web app, and each Telegram chat, may ask 10 questions an hour, with up to 500 characters per question.
 
 ## 7. Privacy and security
 

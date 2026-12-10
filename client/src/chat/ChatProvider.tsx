@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { api, attempt } from '../api/client';
+import { api, attempt, type Failure } from '../api/client';
 import { authHeaders } from '../auth/session';
 import { useSessionEnd } from '../auth/useSessionEnd';
 import {
@@ -21,8 +21,19 @@ const updateReply = (entries: ChatEntry[], change: (reply: ChatEntry) => ChatEnt
  * between the dashboard and send money. AI-3: where the server keeps it (the assistant), it is
  * loaded when the frame opens, so a reload shows it again; otherwise a reload empties it.
  */
-export function ChatProvider({ children }: { children: ReactNode }) {
-  const endIfExpired = useSessionEnd();
+export function ChatProvider({
+  children,
+  onSessionEnd,
+}: {
+  children: ReactNode;
+  /**
+   * Says whether a failure ended the session and handles it; by default the user is signed out
+   * and sent to sign-in. The public pages fall back to the visitor's chat instead.
+   */
+  onSessionEnd?: (failure: Failure) => boolean;
+}) {
+  const signOut = useSessionEnd();
+  const endIfExpired = onSessionEnd ?? signOut;
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -123,7 +134,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <ChatContext.Provider value={{ entries, busy, notice, ask, startOver }}>
+    <ChatContext.Provider value={{ kind: 'assistant', entries, busy, notice, ask, startOver }}>
       {children}
     </ChatContext.Provider>
   );

@@ -58,6 +58,8 @@ tags:
     description: Sending money to another verified user.
   - name: chat
     description: Questions to the help chat, answered as a stream.
+  - name: documents
+    description: Questions about the bank's public documents, for anyone. These operations take no token.
 
 # Messages the server pushes, which OpenAPI has no object for (docs/decisions/0018). Tools ignore
 # this extension; the server's tests hold the implementation to it.
@@ -564,6 +566,57 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 
+  /api/v1/documents/questions:
+    post:
+      tags: [documents]
+      operationId: askDocuments
+      summary: Ask the public documents
+      security: []
+      description: |
+        Answers `question` from the bank's public documents only, for anyone: it takes no token,
+        ignores one that is sent, and never sees an account (docs/decisions/0023). The closest
+        passages are found by meaning; when none is close enough the answer says the documents
+        don't cover it and no model is called. Otherwise the model answers from those passages,
+        citing them as [1], [2], and the answer ends with a `Sources:` list naming each cited
+        document and section with a link to its page. Nothing is kept between questions.
+
+        Each client address may ask 10 questions an hour; this and the Telegram bot together give
+        300 answers a day, after which the answer says so. With document search off this answers
+        `503`.
+      x-requirements: [RAG-7]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DocumentQuestion'
+      responses:
+        '200':
+          description: The answer, with its sources.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentAnswer'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          description: Document search is off, or the answer could not be written just now.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              examples:
+                CHAT_UNAVAILABLE:
+                  value:
+                    type: about:blank
+                    title: The chat is unavailable
+                    status: 503
+                    code: CHAT_UNAVAILABLE
+
 components:
   securitySchemes:
     bearerAuth:
@@ -869,6 +922,28 @@ components:
               description: |
                 Agorot. A draft only: the page fills the send-money form with it, and money moves
                 only when the user sends that form (docs/decisions/0020).
+
+    DocumentQuestion:
+      type: object
+      additionalProperties: false
+      required: [question]
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: '\S'
+          description: The question, in plain words; not only spaces.
+
+    DocumentAnswer:
+      type: object
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          description: |
+            Plain text. A cited answer ends with `Sources:` and, per cited section, a line
+            `• [n] Document › Section` followed by the section's page address.
 
     ErrorCode:
       type: string

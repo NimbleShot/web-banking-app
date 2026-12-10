@@ -16,6 +16,7 @@ import { createTokenService } from '../../src/services/tokens';
 import { ManualClock } from './clock';
 import type { McpDoor } from '../../src/http/mcp';
 import type { TelegramDoor } from '../../src/http/telegram';
+import type { DocumentAnswerer } from '../../src/services/document-answers';
 
 const violations: ResponseViolation[] = [];
 
@@ -70,6 +71,8 @@ export type TestAppOptions = {
   telegram?: TelegramDoor;
   /** The MCP endpoint (RAG-4); none by default. */
   mcp?: McpDoor;
+  /** The visitor chat's answerer (RAG-7); none by default, so that operation answers 503. */
+  documents?: DocumentAnswerer;
 };
 
 /**
@@ -84,6 +87,7 @@ export function buildTestHarness({
   replier,
   telegram,
   mcp,
+  documents,
 }: TestAppOptions = {}) {
   const clock = new ManualClock();
   const outbox = new OutboxMailer();
@@ -105,6 +109,7 @@ export function buildTestHarness({
     ...(replier && { replier }),
     ...(telegram && { telegram }),
     ...(mcp && { mcp }),
+    ...(documents && { documents }),
     onResponseViolation: (violation) => violations.push(violation),
   };
   return {

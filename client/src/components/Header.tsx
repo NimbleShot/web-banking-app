@@ -1,4 +1,5 @@
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
+import { readToken } from '../auth/session';
 import { BANK_NAME } from '../brand';
 import { Notifications } from './Notifications';
 import { SignOutButton } from './SignOutButton';
@@ -9,28 +10,47 @@ type HeaderProps = {
   userEmail?: string | undefined;
 };
 
+/**
+ * The links beside the name: the documents, and the way back, to the dashboard with a session or
+ * to sign-in without one. A link to the screen already shown is left out.
+ */
+function headerLinks(pathname: string) {
+  const links = [{ to: '/documents', text: 'Documents' }];
+  links.push(
+    readToken() ? { to: '/dashboard', text: 'Dashboard' } : { to: '/login', text: 'Sign in' },
+  );
+  return links.filter(({ to }) => to !== pathname);
+}
+
 export function Header({ label, signedIn = false, userEmail }: HeaderProps) {
+  const { pathname } = useLocation();
   return (
     <header className="site-header">
-      <div className="brand">
-        <div className="brand-mark">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle
-              cx="12"
-              cy="12"
-              r="8"
-              stroke="currentColor"
-              strokeOpacity="0.6"
-              strokeWidth="1.5"
-            />
-            <circle cx="12" cy="12" r="3.5" fill="currentColor" />
-          </svg>
+      <div className="header-start">
+        <div className="brand">
+          <div className="brand-mark">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle
+                cx="12"
+                cy="12"
+                r="8"
+                stroke="currentColor"
+                strokeOpacity="0.6"
+                strokeWidth="1.5"
+              />
+              <circle cx="12" cy="12" r="3.5" fill="currentColor" />
+            </svg>
+          </div>
+          <span className="brand-name">{BANK_NAME}</span>
         </div>
-        <span className="brand-name">{BANK_NAME}</span>
+        <nav className="header-nav" aria-label="Site">
+          {headerLinks(pathname).map(({ to, text }) => (
+            <Link key={to} to={to} className="header-link">
+              {text}
+            </Link>
+          ))}
+        </nav>
       </div>
-      <Link to="/documents" className="header-docs">
-        Documents
-      </Link>
       {label && (
         <span className="header-label">
           <span className="header-dot" />
