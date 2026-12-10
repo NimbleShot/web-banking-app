@@ -44,10 +44,11 @@ The banking assistant's conversation is stored with your account. When you come 
 
 Assistant conversations are also deleted if your account is closed. Closure is requested by emailing support from the account's email address, as described in the Terms of Service.
 
-## 5. The public document assistant (Telegram and MCP)
+## 5. The public document assistant (web, Telegram and MCP)
 
-Anyone can ask questions about Parsec Bank's public documents in two ways:
+Anyone can ask questions about Parsec Bank's public documents in three ways:
 
+- **Web:** in the chat on the sign-in screen and the document pages, when you are not signed in. It keeps no conversation: a reload or Start over empties it.
 - **Telegram:** through the Parsec Bank bot, without an account.
 - **MCP:** AI tools can search the documents through the bank's public MCP endpoint.
 
@@ -55,7 +56,7 @@ The document assistant:
 
 - answers only from Parsec Bank's public documents, and names its sources;
 - cannot see any account, including yours;
-- accepts up to 10 questions an hour from each Telegram chat, with each question up to 500 characters long.
+- accepts up to 10 questions an hour from each network (IP) address in the web app and from each Telegram chat, with each question up to 500 characters long.
 
 If you need help with your own account, use the signed-in banking assistant or contact support.
 

@@ -22,6 +22,7 @@ import type { UserRepository } from './repositories/users';
 import { createRoutes } from './routes';
 import { createAuthenticationService } from './services/authentication';
 import { cannedReplier, type Replier } from './services/chat';
+import type { DocumentAnswerer } from './services/document-answers';
 import { createTokenService, type TokenService } from './services/tokens';
 
 export type Repositories = {
@@ -45,6 +46,11 @@ export type AppDeps = {
   telegram?: TelegramDoor;
   /** The documents for AI clients over MCP (RAG-4, docs/decisions/0021); none unless configured. */
   mcp?: McpDoor;
+  /**
+   * Answers the visitor chat's questions from the public documents (RAG-7, docs/decisions/0023);
+   * without it that operation answers 503.
+   */
+  documents?: DocumentAnswerer;
   /** The one token service, when the caller shares it (server.ts, with the live connection). */
   tokens?: TokenService;
   /** Tests only: validate every response against the contract and report the ones that break it. */

@@ -88,7 +88,10 @@ describe('help chat', () => {
       ask('Hello?');
       cy.location('pathname').should('eq', '/login');
       cy.contains('.notice', 'Your session ended');
-      cy.get('.chat-toggle').should('not.exist');
+      // The private chat is gone: sign-in's chat is the visitor's (RAG-7), with nothing in it.
+      cy.get('.chat-toggle').click();
+      cy.get('.chat-hint').should('contain.text', "can't see any account");
+      cy.get('.chat-message').should('have.length', 0);
     });
   });
 

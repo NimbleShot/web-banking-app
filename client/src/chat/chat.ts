@@ -4,6 +4,8 @@ import { createContext, useContext } from 'react';
 import type { ChatEntry } from './conversation';
 
 export type Chat = {
+  /** Whose chat: the signed-in assistant, or the public documents' (for visitors, RAG-7). */
+  kind: 'assistant' | 'documents';
   entries: readonly ChatEntry[];
   /** A reply is on its way: no new question until it ends. */
   busy: boolean;
@@ -17,7 +19,7 @@ export type Chat = {
 
 export const ChatContext = createContext<Chat | null>(null);
 
-/** The visit's help chat, or null outside the signed-in frame. */
+/** The visit's help chat, or null where the page has none. */
 export function useChat(): Chat | null {
   return useContext(ChatContext);
 }

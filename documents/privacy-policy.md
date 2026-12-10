@@ -61,9 +61,9 @@ The assistant can make mistakes, so please check any transfer draft before you s
 - Questions are recorded in Langfuse.
 - Please do not include personal or account details in questions to the document assistant.
 
-## 5. Telegram
+## 5. The document assistant and Telegram
 
-You can ask questions about our public documents through a Telegram bot, without an account. Messages you send through Telegram are subject to Telegram's own terms and privacy policy, which apply in addition to this policy. The bot answers only from our public documents and cannot see any account. Each Telegram chat may ask 10 questions an hour, of up to 500 characters each.
+You can ask questions about our public documents without an account, in the web app's chat or through a Telegram bot. In the web app, your network (IP) address is counted for the hourly limit, as it is for sign-in attempts. The document assistant's records of your question carry only a scrambled form of it that cannot be read back. Messages you send through Telegram are subject to Telegram's own terms and privacy policy, which apply in addition to this policy. The bot answers only from our public documents and cannot see any account. Each Telegram chat may ask 10 questions an hour, of up to 500 characters each.
 
 ## 6. Cookies and tracking
 

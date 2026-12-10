@@ -57,6 +57,9 @@ const PASSWORDS = {
 };
 /** A passcode the contract rejects (not six digits). */
 const BAD_PASSCODE = '12345x';
+/** The visitor chat's operation (RAG-7): open, no token. */
+const DOCUMENT_QUESTIONS = '/api/v1/documents/questions';
+
 /** A transfer amount at which the transaction store is made to fail (an unexpected error). */
 const FAILING_AMOUNT = 777;
 
@@ -74,6 +77,7 @@ const OPERATIONS = {
   sendChatMessage: ['POST', CHAT],
   getChatConversation: ['GET', CHAT],
   deleteChatConversation: ['DELETE', CHAT],
+  askDocuments: ['POST', DOCUMENT_QUESTIONS],
 } as const;
 
 /**
@@ -418,6 +422,10 @@ async function flowSteps(): Promise<Omit<FlowRun, 'console'>> {
     204,
     () => request(h.app).delete(CHAT).set(bearer(danaToken)),
     { authorization: true },
+  );
+  // Document search is off in this app, so the visitor chat answers 503.
+  await step('askDocuments: a visitor asks the documents', 'askDocuments', 503, () =>
+    request(h.app).post(DOCUMENT_QUESTIONS).send({ question: 'Is sending money free?' }),
   );
   expectFields(
     'login: a body that is not JSON, holding a password (400)',

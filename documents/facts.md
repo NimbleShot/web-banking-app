@@ -79,13 +79,19 @@ differently, and never adds numbers, dates, names, addresses or laws that aren't
 - The conversation is stored with the account and continues on the next visit until the customer
   presses Start over, which deletes it.
 
-**The document assistant (Telegram and AI clients)**
+**The document assistant (the web app, Telegram and AI clients)**
 - These documents can be read in the web app at `https://parsec-bank.nimni.uk/documents`, without
   signing in. Every source link points there.
 - Anyone can ask questions about these public documents through a Telegram bot, without an
   account. The bot answers only from these documents and names its sources. It can't see any
   account.
 - Each Telegram chat may ask 10 questions an hour, with questions of up to 500 characters.
+- The same document assistant is in the web app's chat for anyone not signed in, on the sign-in
+  screen and the document pages. Each network (IP) address may ask it 10 questions an hour, of up to
+  500 characters. It keeps no conversation: a reload or Start over empties it. Signed-in customers
+  get the banking assistant there instead.
+- The document assistant's records of a web question (its log line and its Langfuse trace) carry
+  the address only in a scrambled (keyed hash) form.
 - AI tools can also search these documents through the bank's public MCP endpoint.
 
 **Where data lives, and who processes it**

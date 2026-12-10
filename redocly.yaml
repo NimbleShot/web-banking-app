@@ -82,13 +82,13 @@ rules:
     where:
       - subject:
           type: PathItem
-          matchParentKeys: /^\/api\/v1\/auth\//
+          matchParentKeys: /^\/api\/v1\/(auth|documents)\//
         assertions:
           defined: true
     assertions:
       defined: true
       maxLength: 0
-    message: '[CT-1.d] Sign-up, passcode, login and password-reset operations declare security: [].'
+    message: '[CT-1.d] Sign-up, passcode, login, password-reset and public-document operations declare security: [].'
 
   rule/other-operations-need-bearer:
     subject:
@@ -97,11 +97,12 @@ rules:
     where:
       - subject:
           type: PathItem
-          matchParentKeys: /^(?!\/api\/v1\/auth\/)/
+          matchParentKeys: /^(?!\/api\/v1\/(auth|documents)\/)/
         assertions:
           defined: true
     assertions:
       defined: false
+    # Public documents (docs/decisions/0023) are the one area besides auth that takes no token.
     message: '[CT-1.d] Account and transfer operations inherit bearerAuth; they never override security.'
 
   rule/paths-under-api-v1:
