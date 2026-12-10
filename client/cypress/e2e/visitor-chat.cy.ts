@@ -84,4 +84,35 @@ describe('the site chat and the header links', () => {
         cy.get('.chat-assistant').should('contain.text', 'Your balance is on the dashboard.');
       });
   });
+
+  it("[RAG-7] a session that ends on a document page switches the chat to the visitor's, open and with a notice, and the page stays", () => {
+    registerUser(uniqueEmail())
+      .its('body.accessToken')
+      .then((token: string) => {
+        cy.intercept('POST', CHAT, {
+          statusCode: 401,
+          headers: { 'content-type': 'application/problem+json' },
+          body: {
+            type: 'about:blank',
+            title: 'Sign in required',
+            status: 401,
+            code: 'UNAUTHORIZED',
+          },
+        });
+        visitSignedIn('/documents/faq#4-sending-money', token);
+        cy.window().its('scrollY').should('be.greaterThan', 0);
+        cy.window().then((win) => cy.wrap(win.scrollY).as('scrolled'));
+        cy.get('.chat-toggle').click();
+        cy.get('.chat-input').type('Is sending money free?{enter}');
+
+        cy.get('.chat-notice').should('contain.text', 'Your session ended');
+        cy.get('.chat-hint').should('contain.text', "can't see any account");
+        cy.location('pathname').should('eq', '/documents/faq');
+        cy.window().its('sessionStorage').invoke('getItem', 'bank.accessToken').should('be.null');
+        // The page was left as it was: not rebuilt, so still scrolled to the section.
+        cy.get<number>('@scrolled').then((scrolled) => {
+          cy.window().its('scrollY').should('eq', scrolled);
+        });
+      });
+  });
 });

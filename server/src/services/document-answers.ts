@@ -162,9 +162,11 @@ export function createDocumentAnswerer(deps: {
       const excerpts = await retriever.invoke(question, config);
       if (excerpts.length === 0)
         return { text: REPLIES.notCovered, outcome: 'not-covered', hits: 0 };
-      if (perDay.increment('all').totalHits > ANSWERS_PER_DAY) {
+      // Only answers count: a refusal adds no hit, so the cap reopens a day after its answers.
+      if ((perDay.get('all')?.totalHits ?? 0) >= ANSWERS_PER_DAY) {
         return { text: REPLIES.dailyLimit, outcome: 'daily-limit', hits: excerpts.length };
       }
+      perDay.increment('all');
       let answer = '';
       for await (const chunk of await deps.model.stream(promptFor(question, excerpts), config)) {
         answer += textOf(chunk);

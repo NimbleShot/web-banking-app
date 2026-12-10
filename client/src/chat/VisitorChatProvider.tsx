@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { api, attempt } from '../api/client';
 import { type ChatEntry, chatFailureMessage } from './conversation';
 import { ChatContext } from './chat';
@@ -8,15 +8,26 @@ import { ChatContext } from './chat';
  * question at a time with no history (docs/decisions/0023), sends no token, and keeps the
  * conversation in the page: a reload or Start over empties it.
  */
-export function VisitorChatProvider({ children }: { children: ReactNode }) {
+export function VisitorChatProvider({
+  children,
+  initialNotice = null,
+}: {
+  children: ReactNode;
+  /** Shown until the first question, such as why the chat changed. */
+  initialNotice?: string | null;
+}) {
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const inFlight = useRef(false);
+  const [notice, setNotice] = useState<string | null>(initialNotice);
+  const inFlight = useRef<AbortController | null>(null);
+
+  // Leaving the page stops a question nobody will read, so it spends no answer.
+  useEffect(() => () => inFlight.current?.abort(), []);
 
   const ask = useCallback(async (question: string): Promise<'sent' | 'refused'> => {
     if (inFlight.current) return 'refused';
-    inFlight.current = true;
+    const controller = new AbortController();
+    inFlight.current = controller;
     setEntries((now) => [
       ...now,
       { role: 'user', content: question, state: 'done' },
@@ -26,8 +37,9 @@ export function VisitorChatProvider({ children }: { children: ReactNode }) {
     setBusy(true);
     try {
       const answer = await attempt(() =>
-        api.POST('/api/v1/documents/questions', { body: { question } }),
+        api.POST('/api/v1/documents/questions', { body: { question }, signal: controller.signal }),
       );
+      if (controller.signal.aborted) return 'refused';
       if (!answer.ok) {
         // Not answered: the question goes back to the box.
         setEntries((now) => now.slice(0, -2));
@@ -40,7 +52,7 @@ export function VisitorChatProvider({ children }: { children: ReactNode }) {
       ]);
       return 'sent';
     } finally {
-      inFlight.current = false;
+      if (inFlight.current === controller) inFlight.current = null;
       setBusy(false);
     }
   }, []);

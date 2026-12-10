@@ -25,6 +25,35 @@ import { cannedReplier, type Replier } from './services/chat';
 import type { DocumentAnswerer } from './services/document-answers';
 import { createTokenService, type TokenService } from './services/tokens';
 
+/** Requests whose log line must not name the client's address: the visitor chat's (RAG-7). */
+const isAnonymous = (url: string | undefined) => url?.startsWith('/api/v1/documents/') ?? false;
+
+/** The headers that carry a client's address through a proxy. */
+const ADDRESS_HEADERS = [
+  'x-forwarded-for',
+  'x-real-ip',
+  'forwarded',
+  'cf-connecting-ip',
+  'true-client-ip',
+];
+
+/** A serialized request without its address, for the anonymous requests; others as they are. */
+function withoutAddress(req: {
+  url?: string;
+  headers?: Record<string, unknown>;
+  remoteAddress?: unknown;
+  remotePort?: unknown;
+}) {
+  if (!isAnonymous(req.url)) return req;
+  const rest = { ...req };
+  delete rest.remoteAddress;
+  delete rest.remotePort;
+  const headers = Object.fromEntries(
+    Object.entries(req.headers ?? {}).filter(([name]) => !ADDRESS_HEADERS.includes(name)),
+  );
+  return { ...rest, headers };
+}
+
 export type Repositories = {
   users: UserRepository;
   pendingSignUps: PendingSignUpRepository;
@@ -71,8 +100,14 @@ export function createApp(deps: AppDeps, routes?: Router): Express {
   app.set('trust proxy', deps.config.trustProxy);
   // Each request's line names the client address the rate limits count, so the proxy count can be
   // checked on the host with a forged X-Forwarded-For (DP-5).
+  // The visitor chat's request line names no address in any form (RAG-7, docs/decisions/0023):
+  // its answer line carries only a keyed hash, which the address beside it would undo.
   app.use(
-    pinoHttp({ logger: deps.logger, customProps: (req) => ({ clientIp: (req as Request).ip }) }),
+    pinoHttp({
+      logger: deps.logger,
+      customProps: (req) => (isAnonymous(req.url) ? {} : { clientIp: (req as Request).ip }),
+      serializers: { req: withoutAddress },
+    }),
   );
   // Ahead of the contract, so error answers carry these headers too and the front end's
   // preflights (OPTIONS, which the contract doesn't list) are answered here (SEC-3).

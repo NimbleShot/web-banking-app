@@ -2,6 +2,7 @@
 // private text messages with the document answerer. Telegram reaches it through the webhook
 // (src/http/telegram.ts) in production, or by long polling (scripts/telegram-bot.ts) locally.
 // Loaded only when the bot is configured.
+import { createHmac } from 'node:crypto';
 import { ChatAnthropic } from '@langchain/anthropic';
 import { Bot, type Transformer } from 'grammy';
 import type { BotFullInfo } from 'grammy/types';
@@ -78,8 +79,11 @@ export function documentAnswerer(
     ...deps,
     model,
     // Keys the hash of an asker's id in logs and traces: the webhook secret, as before the web
-    // door existed, so a Telegram chat's hash stays the same; without the bot, the passcode secret.
-    idKey: config.telegram?.webhookSecret ?? config.passcodeSecret,
+    // door existed, so a Telegram chat's hash stays the same; without the bot, a key derived from
+    // the passcode secret for this use only, so it never keys anything the passcodes do.
+    idKey:
+      config.telegram?.webhookSecret ??
+      createHmac('sha256', config.passcodeSecret).update('document-asker').digest('hex'),
   });
 }
 

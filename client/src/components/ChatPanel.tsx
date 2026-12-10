@@ -34,10 +34,10 @@ const HINTS = {
  * visit's (ChatProvider, or VisitorChatProvider for someone not signed in, RAG-7); the panel only
  * shows it and takes questions.
  */
-export function ChatPanel() {
+export function ChatPanel({ initiallyOpen = false }: { initiallyOpen?: boolean }) {
   const chat = useChat();
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [draft, setDraft] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);

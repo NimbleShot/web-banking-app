@@ -127,9 +127,13 @@ describe('the visitor chat (RAG-7)', () => {
     expect(answerLines).toHaveLength(1);
     expect(answerLines[0]).toMatch(/"asker":"web-[0-9a-f]{16}"/);
     expect(answerLines[0]).not.toContain('203.0.113.7');
+    // No line names the address: not the answer's, and not the request's (its client address,
+    // its connection's, or the forwarded header).
+    expect(v.lines.some((line) => line.includes('"url":"/api/v1/documents/questions"'))).toBe(true);
     for (const line of v.lines) {
       expect(line).not.toContain('my-own-words-xyz');
       expect(line).not.toContain('upstream');
+      expect(line).not.toContain('203.0.113.7');
     }
     // The trace knows the asker only by the same hash, in a web session.
     expect(v.traced).toEqual([
@@ -162,5 +166,24 @@ describe('the visitor chat (RAG-7)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ answer: REPLIES.dailyLimit });
     expect(v.model.seen).toHaveLength(ANSWERS_PER_DAY);
+  });
+
+  it('[RAG-7] questions refused at the daily cap use none of it: the cap reopens a day after its answers, though as many questions were refused since', async () => {
+    const v = visitorApp(Array.from({ length: ANSWERS_PER_DAY + 1 }, () => ({ say: ANSWER })));
+    for (let i = 0; i < ANSWERS_PER_DAY; i++) await v.answerer.answer(COVERED, `chat-${i}`);
+
+    // An hour later, as many questions again, all refused.
+    v.advance(60 * 60 * 1000);
+    for (let i = 0; i < ANSWERS_PER_DAY; i++) {
+      const { outcome } = await v.answerer.answer(COVERED, `late-${i}`);
+      expect(outcome).toBe('daily-limit');
+    }
+    // A day after the answers, the cap is open again, though the refusals are younger than a day.
+    v.advance(23 * 60 * 60 * 1000);
+    v.advance(1);
+    const reopened = await v.ask(COVERED);
+
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.answer).toMatch(/^Sending money/);
   });
 });

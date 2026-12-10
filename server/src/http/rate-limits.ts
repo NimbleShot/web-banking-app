@@ -23,14 +23,13 @@ export const EMAIL_WINDOW_MS = 60 * 60 * 1000;
 /** Chat messages each account may send per window (CB-1, docs/decisions/0019). */
 export const CHAT_MESSAGE_LIMIT = 30;
 export const CHAT_WINDOW_MS = 60 * 60 * 1000;
+/** The visitor chat's questions per client address per hour (RAG-7), as a Telegram chat's. */
+export const DOCUMENT_QUESTION_LIMIT = 10;
+export const DOCUMENT_QUESTION_WINDOW_MS = 60 * 60 * 1000;
 /**
  * Requests to the public MCP endpoint per client address per window (RAG-4, docs/decisions/0021).
  * A client's session takes a few (initialize, the tool list) and then one per tool call.
  */
-/** The visitor chat's questions per client address per hour (RAG-7), as a Telegram chat's. */
-export const DOCUMENT_QUESTION_LIMIT = 10;
-export const DOCUMENT_QUESTION_WINDOW_MS = 60 * 60 * 1000;
-
 export const MCP_REQUEST_LIMIT = 60;
 export const MCP_WINDOW_MS = 10 * 60 * 1000;
 
