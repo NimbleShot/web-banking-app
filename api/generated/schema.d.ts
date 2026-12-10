@@ -291,7 +291,7 @@ export interface paths {
          *     citing them as [1], [2], and the answer ends with a `Sources:` list naming each cited
          *     document and section with a link to its page. Nothing is kept between questions.
          *
-         *     Each client address may ask 10 questions an hour; all the document doors together give
+         *     Each client address may ask 10 questions an hour; this and the Telegram bot together give
          *     300 answers a day, after which the answer says so. With document search off this answers
          *     `503`.
          */

@@ -39,8 +39,13 @@ function visitorApp(turns: Turn[], options: { echo?: string } = {}) {
     tracing,
   });
   const h = buildTestHarness({ documents: answerer, logger, config: { trustProxy: 1 } });
+  // Proxies also name the client in headers of their own; the made-up one stands for them.
   const ask = (question: unknown, address = '203.0.113.7') =>
-    request(h.app).post(QUESTIONS).set('X-Forwarded-For', address).send({ question });
+    request(h.app)
+      .post(QUESTIONS)
+      .set('X-Forwarded-For', address)
+      .set('X-Some-Proxy-Client-Address', address)
+      .send({ question });
   // The limiter's clock and the answerer's move together, as the server's one clock does.
   const advance = (ms: number) => {
     h.clock.advance(ms);

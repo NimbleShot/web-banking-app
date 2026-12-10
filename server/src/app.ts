@@ -28,14 +28,12 @@ import { createTokenService, type TokenService } from './services/tokens';
 /** Requests whose log line must not name the client's address: the visitor chat's (RAG-7). */
 const isAnonymous = (url: string | undefined) => url?.startsWith('/api/v1/documents/') ?? false;
 
-/** The headers that carry a client's address through a proxy. */
-const ADDRESS_HEADERS = [
-  'x-forwarded-for',
-  'x-real-ip',
-  'forwarded',
-  'cf-connecting-ip',
-  'true-client-ip',
-];
+/**
+ * The only headers an anonymous request's line keeps. An allowlist, since proxies name the
+ * client's address in headers of their own (X-Forwarded-For, X-Real-IP, X-Envoy-External-Address,
+ * …) that no list of them can be sure to cover.
+ */
+const ANONYMOUS_HEADERS = ['content-type', 'content-length', 'accept'];
 
 /** A serialized request without its address, for the anonymous requests; others as they are. */
 function withoutAddress(req: {
@@ -49,7 +47,7 @@ function withoutAddress(req: {
   delete rest.remoteAddress;
   delete rest.remotePort;
   const headers = Object.fromEntries(
-    Object.entries(req.headers ?? {}).filter(([name]) => !ADDRESS_HEADERS.includes(name)),
+    Object.entries(req.headers ?? {}).filter(([name]) => ANONYMOUS_HEADERS.includes(name)),
   );
   return { ...rest, headers };
 }

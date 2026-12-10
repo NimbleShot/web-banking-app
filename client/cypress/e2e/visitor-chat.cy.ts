@@ -115,4 +115,27 @@ describe('the site chat and the header links', () => {
         });
       });
   });
+
+  it('[RAG-7] with the header links, no page is wider than the window, at desktop and phone widths', () => {
+    registerUser(uniqueEmail())
+      .its('body.accessToken')
+      .then((token: string) => {
+        for (const [width, height] of [
+          [1280, 800],
+          [375, 740],
+        ] as const) {
+          cy.viewport(width, height);
+          for (const path of ['/login', '/documents/faq', '/dashboard']) {
+            if (path === '/login') cy.visit(path);
+            else visitSignedIn(path, token);
+            cy.get('.header-nav a').should('exist');
+            cy.screenshot(`header-${width}${path.replaceAll('/', '-')}`, { capture: 'viewport' });
+            cy.document().then((doc) => {
+              const page = doc.documentElement;
+              expect(page.scrollWidth, `${path} at ${width}px`).to.be.at.most(page.clientWidth);
+            });
+          }
+        }
+      });
+  });
 });
