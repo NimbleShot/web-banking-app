@@ -21,7 +21,7 @@ import {
 } from '../src/services/document-answers';
 import { Document } from '@langchain/core/documents';
 import type { DocumentSearch } from '../src/services/document-search';
-import { createDocumentBot, telegramDoor } from '../src/services/document-bot';
+import { createDocumentBot, noThinking, telegramDoor } from '../src/services/document-bot';
 import { startTracing, type Tracing } from '../src/services/tracing';
 import { buildTestHarness, TEST_SECRETS } from './support/app';
 import { ManualClock } from './support/clock';
@@ -400,5 +400,11 @@ describe('[RAG-3] settings', () => {
     expect(config.telegram).toEqual({ botToken: TOKEN, webhookSecret: SECRET });
     expect(lines.join('')).not.toContain(TOKEN);
     expect(lines.join('')).not.toContain(SECRET);
+  });
+
+  it('[RAG-3] the answerer turns thinking off in the form its model accepts: between_tools on Claude Sonnet 5.5, which rejects disabled; disabled on the others', () => {
+    expect(noThinking('claude-sonnet-5-5')).toEqual({ type: 'between_tools' });
+    expect(noThinking('claude-haiku-5-5')).toEqual({ type: 'disabled' });
+    expect(noThinking('claude-sonnet-5')).toEqual({ type: 'disabled' });
   });
 });

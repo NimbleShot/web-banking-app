@@ -54,6 +54,18 @@ export function createDocumentBot(deps: {
   return bot;
 }
 
+/** ChatAnthropic's thinking setting. */
+type ThinkingSetting = NonNullable<ConstructorParameters<typeof ChatAnthropic>[0]>['thinking'];
+
+/**
+ * Thinking off, in the form the model accepts: Claude Sonnet 5.5 rejects `disabled` and turns
+ * thinking off with `between_tools` (accepted at effort high or below, its default); the other
+ * models take `disabled`.
+ */
+export function noThinking(model: string): ThinkingSetting {
+  return model.startsWith('claude-sonnet-5-5') ? { type: 'between_tools' } : { type: 'disabled' };
+}
+
 /**
  * The answerer with the assistant's model: no thinking, a short answer, one retry. One per
  * server, shared by the Telegram bot and the web app's visitor chat, so their day's answers are
@@ -71,7 +83,7 @@ export function documentAnswerer(
     apiKey: config.assistant.apiKey,
     anthropicApiUrl: ANTHROPIC_API_URL,
     maxTokens: ANSWER_MAX_TOKENS,
-    thinking: { type: 'disabled' },
+    thinking: noThinking(config.assistant.model),
     maxRetries: 1,
     clientOptions: { timeout: ANSWER_TIMEOUT_MS },
   });
