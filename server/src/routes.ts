@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { type RequestHandler, Router } from 'express';
 import type { AppDeps } from './app';
 import type { components } from '../../api/generated/schema';
 import { authenticatedUserId } from './http/auth';
@@ -304,13 +304,15 @@ export function createRoutes(deps: RouteDeps): Router {
   // VC-1, VC-2: a call to the help desk (docs/decisions/0024). The caller is the token's user
   // only; the help desk is emailed before the answer, so a 201 means it has been told. Neither
   // meeting token is logged; a failed email is logged by its status only.
-  router.post('/api/v1/calls', limits.calls, async (req, res) => {
-    const unavailable = () =>
-      problem(503, 'CALLS_UNAVAILABLE', "The help desk can't take calls right now");
-    if (!calls || !deps.config.calls) {
-      sendProblem(res, unavailable());
-      return;
-    }
+  // Calls off answer 503 ahead of the limiter, so they never count against it.
+  const callsUnavailable = () =>
+    problem(503, 'CALLS_UNAVAILABLE', "The help desk can't take calls right now");
+  const callsConfigured: RequestHandler = (_req, res, next) => {
+    if (calls) next();
+    else sendProblem(res, callsUnavailable());
+  };
+  router.post('/api/v1/calls', callsConfigured, limits.calls, async (req, res) => {
+    if (!calls || !deps.config.calls) throw new Error('calls are not configured');
     const user = await accounts.getAccount(authenticatedUserId(res));
     if (!user) {
       // The token's user was there at the token check and is gone now: the same 401.
@@ -332,7 +334,7 @@ export function createRoutes(deps: RouteDeps): Router {
           ? error
           : { type: error instanceof Error ? error.name : typeof error };
       req.log.error({ err }, 'help desk call email not sent');
-      sendProblem(res, unavailable());
+      sendProblem(res, callsUnavailable());
       return;
     }
     const body: Schemas['HelpDeskCall'] = {

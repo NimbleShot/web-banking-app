@@ -23,10 +23,13 @@ export const EMAIL_WINDOW_MS = 60 * 60 * 1000;
 /** Chat messages each account may send per window (CB-1, docs/decisions/0019). */
 export const CHAT_MESSAGE_LIMIT = 30;
 export const CHAT_WINDOW_MS = 60 * 60 * 1000;
-/** The visitor chat's questions per client address per hour (RAG-7), as a Telegram chat's. */
+/**
+ * Help desk calls each account may start per window (VC-1, docs/decisions/0024); with calls
+ * configured, every attempt counts, one whose email failed included.
+ */
 export const CALL_LIMIT = 5;
 export const CALL_WINDOW_MS = 60 * 60 * 1000;
-
+/** The visitor chat's questions per client address per hour (RAG-7), as a Telegram chat's. */
 export const DOCUMENT_QUESTION_LIMIT = 10;
 export const DOCUMENT_QUESTION_WINDOW_MS = 60 * 60 * 1000;
 /**

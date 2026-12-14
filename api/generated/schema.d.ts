@@ -291,8 +291,9 @@ export interface paths {
          *     `roomName` is `{appId}/{room}`. The `token` admits the caller to that room only, for an
          *     hour, without moderator rights; it names the token's user only.
          *
-         *     The email is sent before the answer. If it can't be sent, or calls aren't configured,
-         *     the answer is `503` and no call is waiting. Each account may start 5 calls an hour.
+         *     The email is sent before the answer, in one try. If it can't be sent, or calls aren't
+         *     configured, the answer is `503` and no call is waiting. Each account may start 5 calls an
+         *     hour; with calls configured, every attempt counts, one whose email failed included.
          */
         post: operations["startHelpDeskCall"];
         delete?: never;

@@ -94,7 +94,7 @@ describe('VC-1 a signed-in user starts a video call to the help desk', () => {
     await expect(meetingClaims(h, res.body.token)).rejects.toBeInstanceOf(errors.JWTExpired);
   });
 
-  it('[VC-1] no sign-in answers 401 and calls not configured answer 503; neither emails the help desk', async () => {
+  it('[VC-1] no sign-in answers 401 and calls not configured answer 503, however often, without counting against the limit; neither emails the help desk', async () => {
     const on = callApp();
     const off = buildTestHarness();
     const { token } = await storedUserWithToken(off, DANA);
@@ -102,12 +102,16 @@ describe('VC-1 a signed-in user starts a video call to the help desk', () => {
     const anonymous = await startCall(on.app);
     const forged = await startCall(on.app, 'not-a-jwt');
     const unconfigured = await startCall(off.app, token);
+    // Calls off never count against the hourly limit.
+    const more = [];
+    for (let n = 0; n < CALL_LIMIT + 1; n += 1) more.push((await startCall(off.app, token)).status);
 
     expect(anonymous.status).toBe(401);
     expect(anonymous.body.code).toBe('UNAUTHORIZED');
     expect(forged.status).toBe(401);
     expect(unconfigured.status).toBe(503);
     expect(unconfigured.body.code).toBe('CALLS_UNAVAILABLE');
+    expect(more).toEqual(Array(CALL_LIMIT + 1).fill(503));
     expect(on.outbox.calls).toEqual([]);
     expect(off.outbox.calls).toEqual([]);
   });
@@ -262,7 +266,7 @@ describe('VC-2 the help desk hears of each call by email', () => {
     }
   });
 
-  it("[VC-2] through Resend, the notice is one POST to /emails from the bank's sender to the help desk, with the caller and the link in the text", async () => {
+  it("[VC-2] through Resend, the notice is one POST to /emails from the bank's sender to the help desk, with the caller and the link in the text, and a failure is not retried", async () => {
     const sent: { url: string; body: Record<string, string> }[] = [];
     const post = (async (url: string | URL | Request, init?: RequestInit) => {
       sent.push({ url: String(url), body: JSON.parse(String(init?.body)) });
@@ -283,5 +287,19 @@ describe('VC-2 the help desk hears of each call by email', () => {
     expect(sent[0]!.body.subject).not.toContain(joinUrl);
     expect(sent[0]!.body.text).toContain(DANA);
     expect(sent[0]!.body.text).toContain(joinUrl);
+
+    // One try only: the caller is waiting, and a retry could send a second link.
+    const failing = new ResendMailer(
+      { apiKey: TEST_SECRETS.RESEND_API_KEY, from, apiUrl: RESEND_API_URL },
+      (async () => {
+        sent.push({ url: 'failed', body: {} });
+        return new Response(null, { status: 500 });
+      }) as typeof fetch,
+      async () => undefined,
+    );
+    await expect(
+      failing.sendHelpDeskCall({ to: HELP_DESK, callerEmail: DANA, joinUrl }),
+    ).rejects.toBeInstanceOf(MailerError);
+    expect(sent).toHaveLength(2);
   });
 });

@@ -28,7 +28,10 @@ export class MailerError extends Error {
   }
 }
 
-/** How long a send may take; it runs after the answer (DP-2), so it never holds a request. */
+/**
+ * How long one try may take. A passcode's send runs after the answer (DP-2), so it never holds a
+ * request; a help desk notice is awaited by its call (VC-2), so it gets one try only.
+ */
 const SEND_TIMEOUT_MS = 10_000;
 
 /**
@@ -105,17 +108,25 @@ export class ResendMailer implements Mailer {
     await this.send(message.to, passcodeEmail(message));
   }
 
+  /**
+   * One try, no retry: the caller is waiting for the answer, and a retry after a try that did get
+   * through would send the help desk a second link.
+   */
   async sendHelpDeskCall(message: HelpDeskCallMessage): Promise<void> {
-    await this.send(message.to, helpDeskCallEmail(message));
+    await this.send(message.to, helpDeskCallEmail(message), 0);
   }
 
-  /** One email, tried again as the retry rules above say. */
-  private async send(to: string, { subject, text }: { subject: string; text: string }) {
+  /** One email, tried again up to `retries` times as the retry rules above say. */
+  private async send(
+    to: string,
+    { subject, text }: { subject: string; text: string },
+    retries = RETRIES,
+  ) {
     const body = JSON.stringify({ from: this.settings.from, to, subject, text });
     for (let retry = 1; ; retry += 1) {
       const { error, retryAfter } = await this.tryOnce(body);
       if (!error) return;
-      if (retry > RETRIES || !retriable(error)) throw error;
+      if (retry > retries || !retriable(error)) throw error;
       await this.wait(retryWait(retry, retryAfter));
     }
   }
