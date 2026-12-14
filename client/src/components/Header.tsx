@@ -12,13 +12,19 @@ type HeaderProps = {
 
 /**
  * The links beside the name: the documents, and the way back, to the dashboard with a session or
- * to sign-in without one. A link to the screen already shown is left out.
+ * to sign-in without one; with a session, a call to the help desk too (VC-3). A link to the
+ * screen already shown is left out.
  */
 function headerLinks(pathname: string) {
   const links = [{ to: '/documents', text: 'Documents' }];
-  links.push(
-    readToken() ? { to: '/dashboard', text: 'Dashboard' } : { to: '/login', text: 'Sign in' },
-  );
+  if (readToken()) {
+    links.push(
+      { to: '/dashboard', text: 'Dashboard' },
+      { to: '/call', text: 'Call the help desk' },
+    );
+  } else {
+    links.push({ to: '/login', text: 'Sign in' });
+  }
   return links.filter(({ to }) => to !== pathname);
 }
 

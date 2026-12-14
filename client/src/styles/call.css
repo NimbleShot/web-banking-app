@@ -1,0 +1,51 @@
+/* The help desk call (VC-3) */
+.page-content-call {
+  padding: 16px 24px 72px;
+}
+
+.call-card {
+  display: flex;
+  flex: 0 1 960px;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 28px 32px;
+}
+
+.call-title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.call-status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* Jitsi's frame fills it. */
+.call-stage {
+  height: min(70vh, 640px);
+  min-height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--row-line);
+  border-radius: 12px;
+  background: var(--field-fill-strong);
+}
+
+.call-stage:empty {
+  display: none;
+}
+
+.call-back {
+  align-self: flex-start;
+}
+
+@media (max-width: 520px) {
+  .call-card {
+    padding: 24px 16px;
+  }
+}
