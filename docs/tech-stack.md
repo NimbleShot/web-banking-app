@@ -99,7 +99,8 @@ Kinds: `dev` (devDependency) · `runtime` (dependency) · `npx` (pinned, never i
  (Atlas M0)   (Resend /      LangGraph     (traces)
  via Mongoose  Twilio)       agent
                                    Jitsi (JaaS) video: browser ⇄ 8x8 servers,
-                                   room handed out by the API
+                                   room and tokens handed out by the API,
+                                   the help desk emailed a link
 ```
 
 ## Layer by layer
@@ -157,7 +158,7 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 | Piece | Choice | Version | Notes |
 |-------|--------|---------|-------|
 | Notifications | **Socket.IO** (fixed) | 4.8 | Authenticate the socket with the same JWT in the handshake (`auth: { token }`, checked in `io.use`). Each user joins a room named after their user id. A transfer emits to the receiver's room. Render keeps WebSockets open; free instances still sleep after 15 idle minutes |
-| Video | **Jitsi** (fixed), via **JaaS** (8x8) or test on meet.jit.si | `@jitsi/react-sdk` 1.4 | Jitsi's own docs say meet.jit.si is fine to *test* an integration on, but "not meant for use in production". JaaS's free developer tier covers **25 monthly active users**, enough for a course demo. It needs a JWT signed with your JaaS private key (RS256), issued by your API, which reuses the JWT lesson |
+| Video | **Jitsi** (fixed), via **JaaS** (8x8) | no package: Jitsi's own `external_api.js` from `8x8.vc`; `jose` signs the tokens | Decided in [ADR-0024](decisions/0024-help-desk-video-calls-through-jaas.md): a call to the help desk, a new room per call. Jitsi's own docs say meet.jit.si is fine to *test* an integration on, but "not meant for use in production"; it also asks the first participant to sign in and, since October 2026, ends meetings at 95 minutes. JaaS's free developer tier covers **25 monthly active users**, enough for a course demo. Each participant needs a JWT signed with the JaaS private key (RS256), issued by the API. `@jitsi/react-sdk` (1.4.4, last published February 2025) wraps the same script and was not needed |
 
 ### AI assistant
 | Piece | Choice | Version | Notes |
