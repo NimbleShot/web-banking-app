@@ -36,6 +36,7 @@ class RecordingMailer implements Mailer {
   async sendPasscode(message: PasscodeMessage): Promise<void> {
     this.sent.push(message);
   }
+  async sendHelpDeskCall(): Promise<void> {}
 }
 
 /** The app of `buildTestHarness`, with its mailer replaced; sign-ups then reach `mailer`. */
@@ -50,6 +51,7 @@ class LookalikeMailer implements Mailer {
   async sendPasscode(message: PasscodeMessage): Promise<void> {
     this.messages.push({ ...message });
   }
+  async sendHelpDeskCall(): Promise<void> {}
   sentTo(email: string): PasscodeMessage[] {
     return this.messages.filter((message) => message.to === email);
   }

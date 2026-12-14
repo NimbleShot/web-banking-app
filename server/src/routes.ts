@@ -7,12 +7,14 @@ import { unauthorizedProblem } from './http/errors';
 import { type Problem, problem, sendProblem } from './http/problem';
 import { clientKey, createRateLimiters } from './http/rate-limits';
 import { createAccountService } from './services/accounts';
+import { createCallService } from './services/help-desk-calls';
 import { createLoginService } from './services/login';
 import { createPasscodeService } from './services/passcodes';
 import { createPasswordResetService } from './services/password-resets';
 import { argon2PasswordHasher } from './services/passwords';
 import { ACCESS_TOKEN_TTL_SECONDS, type TokenService } from './services/tokens';
 import { sendAfterAnswer } from './mail/after-answer';
+import { MailerError } from './mail/resend';
 import { createSignUpService } from './services/sign-up';
 import { type SendOutcome, type Transaction, createTransferService } from './services/transfers';
 import type { Notifier } from './live';
@@ -95,6 +97,9 @@ export function createRoutes(deps: RouteDeps): Router {
     clock: deps.clock,
   });
   const limits = createRateLimiters({ clock: deps.clock, logger: deps.logger });
+  // Calls to the help desk (docs/decisions/0024): none unless configured.
+  const calls =
+    deps.config.calls && createCallService({ settings: deps.config.calls, clock: deps.clock });
   const router = Router();
 
   // SU-1, SU-2, SU-3, OTP-1
@@ -294,6 +299,49 @@ export function createRoutes(deps: RouteDeps): Router {
   router.delete('/api/v1/chat', async (_req, res) => {
     await deps.replier.forget?.({ userId: authenticatedUserId(res) });
     res.status(204).end();
+  });
+
+  // VC-1, VC-2: a call to the help desk (docs/decisions/0024). The caller is the token's user
+  // only; the help desk is emailed before the answer, so a 201 means it has been told. Neither
+  // meeting token is logged; a failed email is logged by its status only.
+  router.post('/api/v1/calls', limits.calls, async (req, res) => {
+    const unavailable = () =>
+      problem(503, 'CALLS_UNAVAILABLE', "The help desk can't take calls right now");
+    if (!calls || !deps.config.calls) {
+      sendProblem(res, unavailable());
+      return;
+    }
+    const user = await accounts.getAccount(authenticatedUserId(res));
+    if (!user) {
+      // The token's user was there at the token check and is gone now: the same 401.
+      sendProblem(res, unauthorizedProblem());
+      return;
+    }
+    const call = await calls.start({ userId: user.id, email: user.email });
+    try {
+      await deps.mailer.sendHelpDeskCall({
+        to: deps.config.calls.helpDeskEmail,
+        callerEmail: user.email,
+        joinUrl: call.helpDeskUrl,
+      });
+    } catch (error) {
+      // A MailerError holds only the status or the kind of failure; any other error's message
+      // might hold the link, so only its type is logged.
+      const err =
+        error instanceof MailerError
+          ? error
+          : { type: error instanceof Error ? error.name : typeof error };
+      req.log.error({ err }, 'help desk call email not sent');
+      sendProblem(res, unavailable());
+      return;
+    }
+    const body: Schemas['HelpDeskCall'] = {
+      domain: call.domain,
+      appId: call.appId,
+      room: call.room,
+      token: call.token,
+    };
+    res.status(201).json(body);
   });
 
   // RAG-7: a visitor's question to the public documents (docs/decisions/0023). No token is read:
