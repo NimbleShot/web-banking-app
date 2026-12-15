@@ -16,6 +16,7 @@ const SECRET_PATHS = [
   'documentSearch.apiKey',
   'telegram.botToken',
   'telegram.webhookSecret',
+  'calls.privateKey',
 ].flatMap((key) => [key, `config.${key}`, `deps.config.${key}`]);
 
 /**

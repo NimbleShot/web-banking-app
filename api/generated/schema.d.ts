@@ -273,6 +273,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call the help desk
+         * @description Starts a video call between the signed-in user and the bank's help desk
+         *     (docs/decisions/0024). The server makes a new meeting room on JaaS (Jitsi as a Service)
+         *     and emails the help desk a link into it, then answers what the page needs to join:
+         *     Jitsi's script is at `https://{domain}/{appId}/external_api.js`, and the meeting's
+         *     `roomName` is `{appId}/{room}`. The `token` admits the caller to that room only, for an
+         *     hour, without moderator rights; it names the token's user only.
+         *
+         *     The email is sent before the answer, in one try. If it can't be sent, or calls aren't
+         *     configured, the answer is `503` and no call is waiting. Each account may start 5 calls an
+         *     hour; with calls configured, every attempt counts, one whose email failed included.
+         */
+        post: operations["startHelpDeskCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/questions": {
         parameters: {
             query?: never;
@@ -487,11 +516,24 @@ export interface components {
              */
             answer: string;
         };
+        HelpDeskCall: {
+            /**
+             * @description The meeting service's host.
+             * @example 8x8.vc
+             */
+            domain: string;
+            /** @description The bank's JaaS app id, the first part of the meeting's room name. */
+            appId: string;
+            /** @description The call's own room, new for each call. */
+            room: string;
+            /** @description The caller's meeting token (a JWT), for this room only, valid for an hour. */
+            token: string;
+        };
         /**
          * @description The error catalogue. Clients branch on `code`, never on `title` or `detail`.
          * @enum {string}
          */
-        ErrorCode: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "PASSCODE_INVALID" | "INVALID_CREDENTIALS" | "UNAUTHORIZED" | "RECIPIENT_NOT_FOUND" | "SELF_TRANSFER" | "INSUFFICIENT_FUNDS" | "IDEMPOTENCY_KEY_REUSED" | "RATE_LIMITED" | "NOT_FOUND" | "INTERNAL_ERROR" | "CHAT_UNAVAILABLE";
+        ErrorCode: "VALIDATION_FAILED" | "EMAIL_TAKEN" | "PASSCODE_INVALID" | "INVALID_CREDENTIALS" | "UNAUTHORIZED" | "RECIPIENT_NOT_FOUND" | "SELF_TRANSFER" | "INSUFFICIENT_FUNDS" | "IDEMPOTENCY_KEY_REUSED" | "RATE_LIMITED" | "NOT_FOUND" | "INTERNAL_ERROR" | "CHAT_UNAVAILABLE" | "CALLS_UNAVAILABLE";
         /** @description An RFC 9457 problem document with the app's error `code`. */
         Problem: {
             /**
@@ -927,6 +969,38 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             500: components["responses"]["InternalError"];
+        };
+    };
+    startHelpDeskCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call's room exists and the help desk has been emailed. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HelpDeskCall"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            429: components["responses"]["RateLimited"];
+            500: components["responses"]["InternalError"];
+            /** @description Calls aren't configured, or the help desk couldn't be emailed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     askDocuments: {

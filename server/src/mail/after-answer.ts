@@ -6,7 +6,7 @@ import type { Mailer } from './mailer';
 import { MailerError } from './resend';
 
 /**
- * `mailer`, started but not awaited. The send begins at once (the outbox stores its message before
+ * `mailer`, its passcodes started but not awaited. The send begins at once (the outbox stores its message before
  * the request answers); a failure is logged as "passcode email not sent" with the purpose and the
  * email API's status, never the passcode or the address. The user sees no email and asks for a
  * new code after the cooldown.
@@ -31,5 +31,7 @@ export function sendAfterAnswer(mailer: Mailer, logger: Logger): Mailer {
       });
       return Promise.resolve();
     },
+    // A call notice is awaited by its caller (VC-2): the answer says whether the help desk heard.
+    sendHelpDeskCall: (message) => mailer.sendHelpDeskCall(message),
   };
 }

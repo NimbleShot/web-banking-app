@@ -11,6 +11,7 @@ import { CONTRACT_PATH } from '../src/http/contract';
 import { TEST_OUTBOX_PATH } from '../src/http/test-outbox';
 import { createLogger } from '../src/logger';
 import { buildTestHarness, takeResponseViolations, TEST_SECRETS } from './support/app';
+import { CALLS } from './support/calls';
 import { bearer, CHAT, getMe, LOGIN, login, ME, TRANSACTIONS, TRANSFERS } from './support/auth';
 import { FORGOT, hmacOf, requestReset, RESET, resetPassword } from './support/password-reset';
 import {
@@ -78,6 +79,7 @@ const OPERATIONS = {
   getChatConversation: ['GET', CHAT],
   deleteChatConversation: ['DELETE', CHAT],
   askDocuments: ['POST', DOCUMENT_QUESTIONS],
+  startHelpDeskCall: ['POST', CALLS],
 } as const;
 
 /**
@@ -426,6 +428,14 @@ async function flowSteps(): Promise<Omit<FlowRun, 'console'>> {
   // Document search is off in this app, so the visitor chat answers 503.
   await step('askDocuments: a visitor asks the documents', 'askDocuments', 503, () =>
     request(h.app).post(DOCUMENT_QUESTIONS).send({ question: 'Is sending money free?' }),
+  );
+  // Calls aren't configured in this app, so a call answers 503.
+  await step(
+    'startHelpDeskCall: Dana calls the help desk',
+    'startHelpDeskCall',
+    503,
+    () => request(h.app).post(CALLS).set(bearer(danaToken)),
+    { authorization: true },
   );
   expectFields(
     'login: a body that is not JSON, holding a password (400)',

@@ -1,9 +1,10 @@
-// Emails passcodes through Resend's HTTP API (DP-1, docs/decisions/0017): one POST per email,
+// Emails passcodes (DP-1, docs/decisions/0017) and help desk call notices (VC-2, docs/decisions/0024)
+// through Resend's HTTP API: one POST per email,
 // tried twice more when the API is busy or failing. HTTP, not SMTP, because the host blocks
 // outbound SMTP ports.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { PASSCODE_RULES, type PasscodePurpose } from '../services/passcodes';
-import type { Mailer, PasscodeMessage } from './mailer';
+import type { HelpDeskCallMessage, Mailer, PasscodeMessage } from './mailer';
 
 export type ResendSettings = {
   apiKey: string;
@@ -27,7 +28,10 @@ export class MailerError extends Error {
   }
 }
 
-/** How long a send may take; it runs after the answer (DP-2), so it never holds a request. */
+/**
+ * How long one try may take. A passcode's send runs after the answer (DP-2), so it never holds a
+ * request; a help desk notice is awaited by its call (VC-2), so it gets one try only.
+ */
 const SEND_TIMEOUT_MS = 10_000;
 
 /**
@@ -73,6 +77,17 @@ export function passcodeEmail({ purpose, passcode }: PasscodeMessage) {
   };
 }
 
+/** The help desk's notice of a waiting call: who calls and the link into the room (VC-2). */
+export function helpDeskCallEmail({ callerEmail, joinUrl }: HelpDeskCallMessage) {
+  return {
+    subject: 'Parsec Bank: a customer is waiting in a video call',
+    text:
+      `${callerEmail} is waiting for the help desk in a video call.\n\n` +
+      `Join the call: ${joinUrl}\n\n` +
+      'The link works for one hour and joins as the meeting moderator. Do not forward it.\n',
+  };
+}
+
 /** The failure's kind (`ECONNREFUSED`, `TimeoutError`), without its message or address. */
 function failureKind(error: unknown): string {
   if (!(error instanceof Error)) return 'unknown failure';
@@ -90,12 +105,28 @@ export class ResendMailer implements Mailer {
   ) {}
 
   async sendPasscode(message: PasscodeMessage): Promise<void> {
-    const { subject, text } = passcodeEmail(message);
-    const body = JSON.stringify({ from: this.settings.from, to: message.to, subject, text });
+    await this.send(message.to, passcodeEmail(message));
+  }
+
+  /**
+   * One try, no retry: the caller is waiting for the answer, and a retry after a try that did get
+   * through would send the help desk a second link.
+   */
+  async sendHelpDeskCall(message: HelpDeskCallMessage): Promise<void> {
+    await this.send(message.to, helpDeskCallEmail(message), 0);
+  }
+
+  /** One email, tried again up to `retries` times as the retry rules above say. */
+  private async send(
+    to: string,
+    { subject, text }: { subject: string; text: string },
+    retries = RETRIES,
+  ) {
+    const body = JSON.stringify({ from: this.settings.from, to, subject, text });
     for (let retry = 1; ; retry += 1) {
       const { error, retryAfter } = await this.tryOnce(body);
       if (!error) return;
-      if (retry > RETRIES || !retriable(error)) throw error;
+      if (retry > retries || !retriable(error)) throw error;
       await this.wait(retryWait(retry, retryAfter));
     }
   }

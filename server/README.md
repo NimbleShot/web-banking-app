@@ -44,6 +44,7 @@ value and lists every problem. [`.env.example`](.env.example) lists them all.
 | `EMBEDDING_MODEL` | none; required with `DOCUMENT_SEARCH=on` | The model the index was built with; another stops the server |
 | `EMBEDDING_API_KEY` | none; required with `DOCUMENT_SEARCH=on` | The embedding service's key. Never logged |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` | none; read only with `DOCUMENT_SEARCH=on` | Both set: the Telegram bot answers at `POST /telegram/webhook` (needs `CHAT_REPLIER=assistant`). Neither: no bot. One alone stops the server. Never logged |
+| `JAAS_APP_ID`, `JAAS_KEY_ID`, `JAAS_PRIVATE_KEY`, `HELPDESK_EMAIL` | none | All four set: `POST /api/v1/calls` starts a video call to the help desk on JaaS and emails the help desk a link (docs/decisions/0024; 5 calls per account per hour). The app id and the key's id as the JaaS console shows them, the RSA private key downloaded there (PEM; line breaks may be written as `\n`; never logged), and the help desk's address. None: calls answer `503`. Some but not all stops the server |
 | `MONGODB_URI` | none: in-memory storage; required in production | The MongoDB connection string. It needs a replica set (Atlas is one) for the transfer's transaction. Never logged: it can carry a password |
 | `JWT_SECRET` | none; required | Signs the access tokens; at least 32 bytes |
 | `PASSCODE_SECRET` | none; required | Keys the hashes of the emailed passcodes; at least 32 bytes |

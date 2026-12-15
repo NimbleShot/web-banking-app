@@ -65,6 +65,15 @@ services:
         sync: false
       - key: TELEGRAM_WEBHOOK_SECRET
         sync: false
+      # Calls to the help desk (docs/decisions/0024): all four, or none for calls off.
+      - key: JAAS_APP_ID
+        sync: false
+      - key: JAAS_KEY_ID
+        sync: false
+      - key: JAAS_PRIVATE_KEY
+        sync: false
+      - key: HELPDESK_EMAIL
+        sync: false
       # The test tools' binaries are not needed to build or run.
       - key: CYPRESS_INSTALL_BINARY
         value: '0'

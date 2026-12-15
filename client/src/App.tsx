@@ -2,6 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { RequireSession } from './auth/RequireSession';
 import { SignedOutFrame, type FrameScreen } from './components/SignedOutFrame';
+import { Call } from './screens/Call';
 import { Dashboard } from './screens/Dashboard';
 import { Forgot } from './screens/Forgot';
 import { Login } from './screens/Login';
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
     children: [
       { path: '/dashboard', element: <Dashboard /> },
       { path: '/transfer', element: <Transfer /> },
+      { path: '/call', element: <Call /> },
     ],
   },
   // Public, no sign-in; the documents load with their screen only (RAG-6).

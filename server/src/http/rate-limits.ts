@@ -23,6 +23,12 @@ export const EMAIL_WINDOW_MS = 60 * 60 * 1000;
 /** Chat messages each account may send per window (CB-1, docs/decisions/0019). */
 export const CHAT_MESSAGE_LIMIT = 30;
 export const CHAT_WINDOW_MS = 60 * 60 * 1000;
+/**
+ * Help desk calls each account may start per window (VC-1, docs/decisions/0024); with calls
+ * configured, every attempt counts, one whose email failed included.
+ */
+export const CALL_LIMIT = 5;
+export const CALL_WINDOW_MS = 60 * 60 * 1000;
 /** The visitor chat's questions per client address per hour (RAG-7), as a Telegram chat's. */
 export const DOCUMENT_QUESTION_LIMIT = 10;
 export const DOCUMENT_QUESTION_WINDOW_MS = 60 * 60 * 1000;
@@ -115,6 +121,11 @@ export type RateLimiters = {
    * answers itself.
    */
   documents: RequestHandler;
+  /**
+   * Counts every help desk call an account starts (VC-1), keyed by the token's user, except the
+   * 429s it answers itself. Mounted after the token check.
+   */
+  calls: RequestHandler;
 };
 
 /**
@@ -152,10 +163,10 @@ function sharedOptions(logger: Logger) {
 }
 
 /**
- * Four limiters, each with its own store, so build them once per app: the credential limiter is
+ * Five limiters, each with its own store, so build them once per app: the credential limiter is
  * shared by its three operations, the email limiter by its three. Their client is `req.ip`, which
  * is the socket's address unless the app was told how many proxies to trust; the documents
- * limiter's client is the same address. The chat limiter's client is the signed-in user.
+ * limiter's client is the same address. The chat and call limiters' client is the signed-in user.
  */
 export function createRateLimiters({
   clock,
@@ -169,6 +180,7 @@ export function createRateLimiters({
   const emailStore = new SlidingWindowStore(clock, EMAIL_WINDOW_MS);
   const chatStore = new SlidingWindowStore(clock, CHAT_WINDOW_MS);
   const documentStore = new SlidingWindowStore(clock, DOCUMENT_QUESTION_WINDOW_MS);
+  const callStore = new SlidingWindowStore(clock, CALL_WINDOW_MS);
   return {
     credentials: rateLimit({
       ...shared,
@@ -203,6 +215,14 @@ export function createRateLimiters({
       handler: tooManyRequests(clock, documentStore, { giveBack: true }),
       windowMs: DOCUMENT_QUESTION_WINDOW_MS,
       limit: DOCUMENT_QUESTION_LIMIT,
+    }),
+    calls: rateLimit({
+      ...shared,
+      keyGenerator: (_req: Request, res: Response) => authenticatedUserId(res),
+      store: callStore,
+      handler: tooManyRequests(clock, callStore, { giveBack: true }),
+      windowMs: CALL_WINDOW_MS,
+      limit: CALL_LIMIT,
     }),
   };
 }

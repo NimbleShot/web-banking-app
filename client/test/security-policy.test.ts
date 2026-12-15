@@ -14,11 +14,12 @@ describe("the page's content security policy", () => {
   it('[DP-4] the page loads only its own files and calls only its own origin and the API at VITE_API_URL', () => {
     expect(directives(contentSecurityPolicy('https://api.example.com'))).toEqual({
       'default-src': ["'none'"],
-      'script-src': ["'self'"],
+      'script-src': ["'self'", 'https://8x8.vc'],
       'style-src': ["'self'"],
       'font-src': ["'self'"],
       'img-src': ["'self'"],
       'connect-src': ["'self'", 'https://api.example.com', 'wss://api.example.com'],
+      'frame-src': ['https://8x8.vc'],
       'base-uri': ["'none'"],
       'form-action': ["'self'"],
     });

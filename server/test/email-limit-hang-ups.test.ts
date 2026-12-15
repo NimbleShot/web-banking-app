@@ -28,6 +28,7 @@ function heldMailer() {
         else resolve();
         onCall?.();
       }),
+    sendHelpDeskCall: async () => undefined,
     called: () => new Promise<void>((resolve) => (onCall = resolve)),
     releaseAll: () => {
       holding = false;

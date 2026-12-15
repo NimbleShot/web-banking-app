@@ -13,8 +13,8 @@ A full-stack web bank. A user signs up with email, password and phone. They prov
 email or phone with a 6-digit one-time passcode, then land on a protected dashboard. The dashboard
 shows a random starting balance and their recent transactions. They can send money to another
 registered user by email. Later phases add a live "you received money" notification, an AI
-assistant that answers questions about the user's own account, a video call between sender and
-receiver, Docker, deployment and tests.
+assistant that answers questions about the user's own account, a video call with the bank's
+help desk, Docker, deployment and tests.
 
 Fixed by the worksheet: **React** front end, **Node.js** server, **MongoDB**. UI built from
 **Figma** designs. **Twilio** for SMS *or* email validation. Hosted on a platform of your choice.
@@ -144,6 +144,16 @@ browser can resend a request whose answer was lost.
 | AI-3 | The assistant's conversation is kept per user in MongoDB | With the assistant, each user has one conversation, stored after every step and keyed by the token's user only. The next message continues it, also after a server restart. `GET /api/v1/chat` returns its messages (the user's and the assistant's words) and `DELETE` starts over; neither takes an id. With the fixed answers or the model service, GET answers an empty list and DELETE changes nothing. The panel shows the stored conversation after a reload, and Start over empties it |
 | AI-4 | Each assistant run is traced in Langfuse when configured | With both Langfuse keys set, each run is sent as one trace holding its model rounds and tool calls, tagged with the user's id, conversation text included. Without them no tracer is built and nothing is sent; tests and CI never send. With the assistant on, one key without the other stops the server at start-up; the other repliers don't read the keys |
 
+### Video call (phase 11)
+The worksheet's call between sender and receiver is replaced by a call to the bank's help desk
+([ADR-0024](decisions/0024-help-desk-video-calls-through-jaas.md)).
+
+| ID | Requirement | Acceptance check |
+|----|-------------|------------------|
+| VC-1 | A signed-in user starts a video call to the help desk | `POST /api/v1/calls` makes a new meeting room with an unguessable name and answers 201 with the meeting's domain, app id and room and the caller's meeting token. The token is signed with the bank's JaaS key, admits to that room only, expires after an hour, is not a moderator's, and names only the signed-in user's id and email. No token answers 401. With calls not configured it answers 503. An account's 6th call in an hour answers 429 with `Retry-After`. No meeting token or key is logged. The JaaS settings and the help desk's address are set all together or not at all; anything else, or a key that isn't an RSA private key, stops the server at start-up |
+| VC-2 | The help desk hears of each call by email | Each started call sends one email to the help desk's address before the answer, holding the caller's email and a link into the same room with the help desk's own token, a moderator's, valid for an hour. If the email can't be sent, the call answers 503, so no caller waits for a help desk that was never told |
+| VC-3 | A call screen in the web app | The signed-in header offers "Call the help desk" on every signed-in screen. It opens the call screen, which starts one call and shows the meeting in the page; leaving the meeting returns to the dashboard. Calls off, the limit and a failed email show a message on the screen; an ended session signs out as everywhere else. The page's security policy lets scripts and frames come from `https://8x8.vc` and adds no other source |
+
 ### Public documents and search (phase 14, beyond the worksheet)
 | ID | Requirement | Acceptance check |
 |----|-------------|------------------|
@@ -168,7 +178,7 @@ below is the worksheet's description they start from.
 | 8 | Customer-service chatbot (OpenAI package) | A chat widget answers general banking questions with an LLM |
 | 9 | AI Banking Assistant (LangGraph + LangChain + OpenAI + JWT + MongoDB + Langfuse) | Explains the user's balance and recent transactions, guides them through a transfer, and answers banking questions, all from **that user's** data only. Conversation memory persists. Runs are traced in Langfuse |
 | 10 | Backend in Docker | `docker compose up` runs the API (and a local Mongo) |
-| 11 | Video call (Jitsi) between sender and receiver | One of them starts a call from a transfer; the other gets an invite and joins |
+| 11 | Video call (Jitsi) with the bank's help desk (the worksheet asks for sender and receiver; ADR-0024 replaces it) | A signed-in user starts a call; the help desk gets an email with a link and joins |
 | 12 | Backend tests (Jest + Supertest) | Auth, OTP and transfer endpoints covered, including the error cases above |
 | 13 | Front-end tests (Cypress) | E2E: sign up → verify → dashboard → transfer → sign out |
 
@@ -208,5 +218,5 @@ The design choices the worksheet leaves open, and where each is settled.
 | 6 | Where does the browser keep the login: a header token in memory/localStorage, or an httpOnly cookie (cross-site between `vercel.app` and `onrender.com`)? | [ADR-0004](decisions/0004-bearer-jwt-in-sessionstorage-client-logout.md), its 401 handling narrowed by [ADR-0015](decisions/0015-only-an-ended-session-signs-out.md) |
 | 7 | What does logout mean on the server, given a JWT stays valid until it expires? | [ADR-0004](decisions/0004-bearer-jwt-in-sessionstorage-client-logout.md) |
 | 8 | Passcode rules: validity, wrong-try limit, resend rate | [ADR-0001](decisions/0001-otp-by-email-and-passcode-rules.md) |
-| 9 | Who starts the video call, and how does the other side find out? | an ADR at phase 11 |
+| 9 | Who starts the video call, and how does the other side find out? | [ADR-0024](decisions/0024-help-desk-video-calls-through-jaas.md): the user calls the bank's help desk, which gets an email with a link |
 | 10 | What may the banking assistant do: read-only, or start a transfer behind a human confirmation? | [ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md): it reads, and pre-fills the send-money form |

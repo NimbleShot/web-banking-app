@@ -1,5 +1,6 @@
 // Configuration, read once from environment variables at start-up (docs/decisions/0009).
 // Every variable is listed in server/.env.example.
+import { createPrivateKey } from 'node:crypto';
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -75,6 +76,11 @@ export type AppConfig = {
    * and both Telegram values are set. Both are redacted in logs.
    */
   telegram?: { botToken: string; webhookSecret: string };
+  /**
+   * Video calls to the help desk through JaaS (VC-1, docs/decisions/0024), set exactly when all
+   * four settings are. `privateKey` is PEM text and is redacted in logs.
+   */
+  calls?: { appId: string; keyId: string; privateKey: string; helpDeskEmail: string };
   /** How many proxies sit in front of the server (Express's `trust proxy`); 0 (the default) trusts none. */
   trustProxy: number;
   /**
@@ -110,6 +116,12 @@ function corsOriginProblem(value: string): string | undefined {
   if (url.origin === value) return undefined;
   return `CORS_ORIGIN must be exactly an origin such as https://bank.example.com (got "${value}"; did you mean "${url.origin}"?)`;
 }
+
+/** One plain email address, `help@example.com`. */
+const EMAIL = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
+
+/** A JaaS app id as its console shows it. */
+const JAAS_APP_ID = /^vpaas-magic-cookie-[0-9a-f]+$/;
 
 /** A sender address, `codes@mail.example.com` or `Bank <codes@mail.example.com>`. */
 const MAIL_FROM = /^(?:[^<>@]*<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/;
@@ -383,6 +395,66 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     if (fine) telegram = { botToken, webhookSecret };
   }
 
+  // Calls to the help desk (VC-1, docs/decisions/0024): all four settings or none. No message
+  // shows the key.
+  let calls: AppConfig['calls'];
+  const appId = read('JAAS_APP_ID');
+  const keyId = read('JAAS_KEY_ID');
+  const rawKey = read('JAAS_PRIVATE_KEY');
+  const helpDeskEmail = read('HELPDESK_EMAIL');
+  const callSettings = {
+    JAAS_APP_ID: appId,
+    JAAS_KEY_ID: keyId,
+    JAAS_PRIVATE_KEY: rawKey,
+    HELPDESK_EMAIL: helpDeskEmail,
+  };
+  const unset = Object.keys(callSettings).filter(
+    (name) => callSettings[name as keyof typeof callSettings] === undefined,
+  );
+  if (unset.length > 0 && unset.length < 4) {
+    problems.push(
+      `${unset.join(', ')} must be set too: calls to the help desk need JAAS_APP_ID, JAAS_KEY_ID, JAAS_PRIVATE_KEY and HELPDESK_EMAIL, or none of them`,
+    );
+  } else if (
+    appId !== undefined &&
+    keyId !== undefined &&
+    rawKey !== undefined &&
+    helpDeskEmail !== undefined
+  ) {
+    let fine = true;
+    if (!JAAS_APP_ID.test(appId)) {
+      problems.push(
+        `JAAS_APP_ID must be the app id the JaaS console shows, such as vpaas-magic-cookie-1fc542a3e4414a44 (got "${appId}")`,
+      );
+      fine = false;
+    }
+    if (!keyId.startsWith(`${appId}/`) || !/^[^\s/]+\/[\w-]+$/.test(keyId)) {
+      problems.push(
+        `JAAS_KEY_ID must be the key's id as the JaaS console shows it: the app id, a slash and the key, such as ${appId}/4f4910 (got "${keyId}")`,
+      );
+      fine = false;
+    }
+    // A host's settings page may keep a PEM on one line, its line breaks written as \n.
+    const privateKey = rawKey.replace(/\\n/g, '\n').trim();
+    let rsa: boolean;
+    try {
+      rsa = createPrivateKey(privateKey).asymmetricKeyType === 'rsa';
+    } catch {
+      rsa = false;
+    }
+    if (!rsa) {
+      problems.push(
+        'JAAS_PRIVATE_KEY must be the RSA private key downloaded from the JaaS console, as PEM text (line breaks may be written as \\n)',
+      );
+      fine = false;
+    }
+    if (!EMAIL.test(helpDeskEmail)) {
+      problems.push(`HELPDESK_EMAIL must be one email address (got "${helpDeskEmail}")`);
+      fine = false;
+    }
+    if (fine) calls = { appId, keyId, privateKey, helpDeskEmail: helpDeskEmail.toLowerCase() };
+  }
+
   const rawTrustProxy = read('TRUST_PROXY');
   let trustProxy = 0;
   if (rawTrustProxy !== undefined) {
@@ -417,6 +489,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
     ...(tracing && { tracing }),
     ...(documentSearch && { documentSearch }),
     ...(telegram && { telegram }),
+    ...(calls && { calls }),
     jwtSecret,
     passcodeSecret,
     trustProxy,

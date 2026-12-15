@@ -1,8 +1,12 @@
 // The page's content security policy (DP-4, docs/decisions/0017), written into index.html at build
 // time by vite.config.ts. Everything the page loads is its own: scripts, styles, self-hosted fonts
-// and images. It may call the API at VITE_API_URL (and open its live connection there), or its
-// own origin when that is unset. What a <meta> policy can't hold (frame-ancestors) is a response
-// header in render.yaml.
+// and images, except Jitsi's meeting script and frame from JaaS for a help desk call (VC-3,
+// docs/decisions/0024). It may call the API at VITE_API_URL (and open its live connection there),
+// or its own origin when that is unset. What a <meta> policy can't hold (frame-ancestors) is a
+// response header in render.yaml.
+
+/** JaaS, where a help desk call's script and frame come from (VC-3, docs/decisions/0024). */
+export const MEETING_ORIGIN = 'https://8x8.vc';
 
 /**
  * VITE_API_URL, checked: exactly an origin (`https://api.example.com`), or undefined when unset or
@@ -42,11 +46,12 @@ export function webSocketOrigin(api: string): string {
 export function contentSecurityPolicy(api: string | undefined): string {
   return [
     "default-src 'none'",
-    "script-src 'self'",
+    `script-src 'self' ${MEETING_ORIGIN}`,
     "style-src 'self'",
     "font-src 'self'",
     "img-src 'self'",
     `connect-src 'self'${api ? ` ${api} ${webSocketOrigin(api)}` : ''}`,
+    `frame-src ${MEETING_ORIGIN}`,
     "base-uri 'none'",
     "form-action 'self'",
   ].join('; ');

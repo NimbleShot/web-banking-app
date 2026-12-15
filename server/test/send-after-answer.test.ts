@@ -21,6 +21,7 @@ function stuckMailer() {
       started.push(message);
       return new Promise<void>(() => undefined);
     },
+    sendHelpDeskCall: async () => undefined,
   };
   return { mailer, started };
 }
@@ -37,6 +38,7 @@ function failingMailer() {
       if (message.purpose === 'reset') throw new MailerError(422, 'answered 422');
       throw new Error(`could not send ${message.passcode} to ${message.to}`);
     },
+    sendHelpDeskCall: async () => undefined,
   };
   return { mailer, started };
 }
