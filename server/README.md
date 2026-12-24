@@ -25,6 +25,7 @@ value and lists every problem. [`.env.example`](.env.example) lists them all.
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `PORT` | `3000` | Port to listen on |
+| `LISTEN_HOST` | every interface (`0.0.0.0`) in production, this machine only (`127.0.0.1`) otherwise | The IP address to listen on. Set by [`compose.yaml`](../compose.yaml), where the website reaches the API from another container ([ADR-0025](../docs/decisions/0025-three-containers-render-builds-the-api.md)) |
 | `NODE_ENV` | `development` | `development`, `test` or `production` |
 | `LOG_LEVEL` | `info` | pino level, or `silent` |
 | `CORS_ORIGIN` | `http://localhost:5173`; required in production | The front end's origin, the only one a browser may call the API from: `http(s)://host[:port]`, no path or trailing slash |

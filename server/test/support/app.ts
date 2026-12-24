@@ -44,6 +44,7 @@ export const TEST_SECRETS = {
 export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   return {
     port: 0,
+    listenHost: '127.0.0.1',
     nodeEnv: 'test',
     logLevel: 'silent',
     corsOrigin: DEV_CORS_ORIGIN,
