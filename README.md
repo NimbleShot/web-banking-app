@@ -2,19 +2,37 @@
 
 A full-stack web bank. Users sign up with email, password and phone, verify their email with a
 one-time passcode, see a protected dashboard with their balance and recent transactions, and send
-money to other users by email. Planned next: live transfer notifications, a customer-service
-chatbot, a banking assistant that answers questions about the user's own account, video calls
-between sender and receiver, Docker and deployment.
+money to other users by email. Transfers are announced live, a banking assistant answers questions
+about the user's own account and the bank's public documents, and a video call reaches the help
+desk.
 
 **Stack:** React + TypeScript (Vite) · Node.js + Express 5 + TypeScript · MongoDB
-(Mongoose) · Socket.IO · LangGraph + LangChain + OpenAI + Langfuse · Jitsi · Docker · Vercel /
-Render · Jest + Supertest · Cypress.
+(Mongoose) · Socket.IO · LangGraph + LangChain + OpenAI + Langfuse · Jitsi · Docker · Render ·
+Jest + Supertest · Cypress.
 
 ## Status
 
 The API ([`api/openapi.yaml`](api/openapi.yaml), OpenAPI 3.1), the server on MongoDB and the web
 front end are built and tested; [`render.yaml`](render.yaml) deploys them to Render
 ([`docs/deploy.md`](docs/deploy.md)).
+
+## Run it in Docker
+
+Needs only Docker, with Compose 2.24 or newer: no Node, no database and no keys.
+
+```sh
+docker compose up --build   # then open http://localhost:8080
+docker compose down         # stops it and keeps the accounts; add -v to delete them
+```
+
+No email is sent. After signing up, read the code at
+`http://localhost:8080/__test/outbox?email=<the address>`. The help chat gives fixed answers, and
+document search and help desk calls are off, until `server/.env` holds their keys
+([`server/.env.example`](server/.env.example)); its `MONGODB_URI` is never used here.
+
+[`compose.yaml`](compose.yaml) starts three containers: the website (nginx), the API and MongoDB
+([ADR-0025](docs/decisions/0025-three-containers-render-builds-the-api.md)). The live site doesn't
+use them.
 
 ## Development
 

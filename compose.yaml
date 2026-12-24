@@ -1,0 +1,79 @@
+# The whole bank on one machine, with its own database (docs/decisions/0025):
+#
+#   docker compose up --build     then open http://localhost:8080
+#
+# No email is sent: read a sign-up code at http://localhost:8080/__test/outbox?email=<the address>.
+# The live site doesn't use this file (render.yaml).
+name: web-banking-app
+
+services:
+  # The built pages. The only container this machine can reach, and no other machine can.
+  web:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+    ports:
+      - 127.0.0.1:8080:80
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # The Express server, with the assistant and the document search inside it.
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    # Node ignores the stop signal when it is a container's first process; this puts a small one
+    # before it that passes the signal on.
+    init: true
+    # server/.env, if there is one, switches on what needs keys: the assistant, the document
+    # search, real emails, help desk calls.
+    env_file:
+      - path: docker/local.env
+      - path: server/.env
+        required: false
+    # These win over both files. The database above all: a local run never opens the live one.
+    environment:
+      NODE_ENV: development
+      MONGODB_URI: mongodb://mongo:27017/bank?replicaSet=rs0
+      PORT: '3000'
+      # Outside production the server listens on its own machine only; the website is another one.
+      LISTEN_HOST: 0.0.0.0
+      CORS_ORIGIN: http://localhost:8080
+      TRUST_PROXY: '1'
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      # The API has no health route; refusing a request without a token shows it is up.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/v1/me').then((res) => process.exit(res.status === 401 ? 0 : 1), () => process.exit(1))"
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+
+  # A transfer is one transaction, which MongoDB allows only in a replica set: here, one of a single
+  # member, set up by the first health check.
+  mongo:
+    image: mongo:8.2
+    command: [--replSet, rs0, --bind_ip_all]
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status() } catch { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }) } if (!db.hello().isWritablePrimary) quit(1)"
+      timeout: 10s
+      start_period: 60s
+      start_interval: 1s
+      interval: 60s
+
+volumes:
+  # Accounts and transfers survive `docker compose down`; `docker compose down -v` deletes them.
+  mongo-data:
