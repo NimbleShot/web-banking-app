@@ -8,7 +8,7 @@ to CommonJS, tested with Jest and Supertest.
 ```sh
 npm ci                        # from the repository root
 cp server/.env.example server/.env
-# set JWT_SECRET and PASSCODE_SECRET in server/.env, each to the output of:
+# uncomment JWT_SECRET and PASSCODE_SECRET in server/.env, and set each to the output of:
 node -p "require('node:crypto').randomBytes(32).toString('base64')"
 npm run dev -w server         # http://127.0.0.1:3000, restarts on change
 ```

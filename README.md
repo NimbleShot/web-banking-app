@@ -18,7 +18,7 @@ front end are built and tested; [`render.yaml`](render.yaml) deploys them to Ren
 
 ## Run it in Docker
 
-Needs only Docker, with Compose 2.24 or newer: no Node, no database and no keys.
+Needs only Docker 25 or newer, with Compose 2.24 or newer: no Node, no database and no keys.
 
 ```sh
 docker compose up --build   # then open http://localhost:8080
