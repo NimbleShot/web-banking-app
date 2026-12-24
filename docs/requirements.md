@@ -117,7 +117,7 @@ browser can resend a request whose answer was lost.
 |----|-------------|------------------|
 | DP-1 | In production, passcodes are emailed through an HTTP email API | With the API's mailer the server starts in production and sends each passcode through the API. A missing key or sender address stops start-up, naming the variable. A failed send is logged with its status only |
 | DP-2 | Passcode emails are sent after the answer | Sign-up, resend and password-reset requests answer without waiting for the email. A registered and an unknown email get the same answer to a reset request, even when the send fails |
-| DP-3 | Outside production the server accepts connections from its own machine only | A development or test server listens on the loopback address; a production server listens on every interface |
+| DP-3 | Outside production the server accepts connections from its own machine only, unless `LISTEN_HOST` says otherwise | A development or test server listens on the loopback address; a production server listens on every interface. `LISTEN_HOST`, an IP address, replaces either ([ADR-0025](decisions/0025-three-containers-render-builds-the-api.md)); anything else stops start-up, naming the variable |
 | DP-4 | The API and the front end deploy from the repository | A deploy file describes both services. The server runs from a compiled build. The built front end finds the API by its address, serves deep links, and sends a content security policy |
 | DP-5 | The deployed app works end to end | On the deployed app, accounts signed up with emailed codes log in and transfer money, and each side sees the record. The page's security policy blocks nothing the app needs. A forged `X-Forwarded-For` doesn't change the client the rate limits count |
 
@@ -164,6 +164,13 @@ The worksheet's call between sender and receiver is replaced by a call to the ba
 | RAG-5 | The signed-in assistant answers from the documents | With `DOCUMENT_SEARCH=on` and the assistant, the model also gets `search_bank_documents`, which takes only a query and no user, and returns passages with their document, section and a link to the document's page. A query that is empty or over 500 characters, or a search that fails, goes back to the model as a plain refusal without the service's message; a query the documents don't cover returns no passages. Without document search the tool isn't offered. The account tools are unchanged |
 | RAG-6 | The web app shows the documents | `/documents` lists every document and `/documents/<slug>` shows one, without sign-in, built from the committed Markdown without raw HTML, each section heading an anchor. An unknown slug shows a not-found message with the list. The sign-in screens and the chat link to them, and a document page link in the assistant's reply opens the page. The Telegram bot's and the MCP endpoint's links point to these pages |
 | RAG-7 | A visitor's chat on the site | The sign-in screens and the document pages carry the chat: the assistant with a session, otherwise a visitor chat that answers from the public documents only, with numbered sources linking their pages, without a token and seeing no account. 10 questions an hour per client address, 500 characters a question, sharing the Telegram bot's daily answer cap; with document search off it answers 503. The header links the documents beside the bank's name, and back to the dashboard with a session or to sign-in without one |
+
+### Docker (phase 10)
+| ID | Requirement | Acceptance check |
+|----|-------------|------------------|
+| DK-1 | The whole bank starts with one command | With Docker and a fresh clone, `docker compose up` starts the website, the API and MongoDB with no keys and no other set-up. At `http://localhost:8080` a user signs up with a code read from the outbox, transfers money, and the receiver sees it live |
+| DK-2 | The local data lasts, and the API's image holds only what runs | Accounts and transfers survive `docker compose down` and `up`. The API's image runs as a non-root user and holds no build tools, settings file or secret |
+| DK-3 | The live API runs from the same Dockerfile | Render builds the API's image from the repository. Signing in and a transfer work on the live site, and a forged `X-Forwarded-For` doesn't change the client the rate limits count |
 
 ### Reserved prefixes (minted when their phase is specified)
 `DM` Mongo (phase 3) · `DP` deployment (6) · `UX` Figma and theme (4, 5) · `RT` realtime (7) ·
