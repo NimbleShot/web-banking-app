@@ -174,9 +174,9 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 ### Infrastructure and deployment
 | Piece | Choice | Notes |
 |-------|--------|-------|
-| Docker | **Fixed** (phase 10), [ADR-0025](decisions/0025-three-containers-render-builds-the-api.md) | [`compose.yaml`](../compose.yaml) runs the website (nginx), the API and Mongo as a replica set, for a local run only. Multi-stage Dockerfiles; `.dockerignore` lets in only what the images are built from. Needs Docker 25 (`start_interval`) and Compose 2.24 (an optional `env_file`), or newer. Developed against Docker 29 |
+| Docker | **Fixed** (phase 10), [ADR-0025](decisions/0025-three-containers-render-builds-the-api.md) | [`compose.yaml`](../compose.yaml) runs the website (nginx), the API and Mongo as a replica set, for a local run only; the live API is built from the same `server/Dockerfile`. Multi-stage Dockerfiles; `.dockerignore` lets in only what the images are built from. Needs Docker 25 (`start_interval`) and Compose 2.24 (an optional `env_file`), or newer. Developed against Docker 29 |
 | Front-end host | **Render** static site (free), [ADR-0017](decisions/0017-deploy-render-resend-page-csp.md) | Static Vite build from `render.yaml`, with a rewrite of all paths to `index.html` (Render serves existing files first), or deep links 404 on refresh. Vercel was the first plan; one Render Blueprint now describes both halves |
-| Back-end host | **Render** free web service, `render.yaml` ([deploy steps](deploy.md)) | Sleeps after 15 min idle, ~1 min cold start, no outbound SMTP, files on disk are lost on restart (fine; data lives in Atlas). Deploys from GitHub/GitLab.com or a Dockerfile. Vercel can now hold WebSockets (beta), but a long-lived Express + Socket.IO server is a better fit for Render |
+| Back-end host | **Render** free web service, `render.yaml` ([deploy steps](deploy.md)) | Sleeps after 15 min idle, ~1 min cold start, no outbound SMTP, files on disk are lost on restart (fine; data lives in Atlas). Built from `server/Dockerfile` on every merge. Vercel can now hold WebSockets (beta), but a long-lived Express + Socket.IO server is a better fit for Render |
 | Railway | Listed in the keywords | No longer really free: a one-time $5 trial, then $1/month credit. Fine to *know*, not the default |
 | CI | GitHub Actions (or GitLab CI) | On every push: lint, type-check, backend tests. Cypress in CI later |
 
@@ -238,6 +238,8 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
     `NODE_ENV=production` skips devDependencies (TypeScript): build with `npm ci --include=dev`.
     `npm ci` also runs Cypress's and mongodb-memory-server's binary downloads (about 1 GB):
     `CYPRESS_INSTALL_BINARY=0` and `MONGOMS_DISABLE_POSTINSTALL=1` skip them. Checked 2026-11-25.
+    Since P10 this is about the pages' build only: the API's happens in `server/Dockerfile`, which
+    sets `NODE_ENV` in its last stage, after the compile.
 21. Browsers offer `crypto.randomUUID` only in a secure context (HTTPS or localhost): a page opened
     by a local network address over plain HTTP has none. `crypto.getRandomValues` works anywhere.
 22. Vite inlines assets under 4 KB as `data:` URIs, small font subsets included, which a CSP of

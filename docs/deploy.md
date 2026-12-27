@@ -2,8 +2,11 @@
 
 The API and the pages run on Render, the data on MongoDB Atlas, and passcode emails go through
 Resend's HTTP API ([ADR-0017](decisions/0017-deploy-render-resend-page-csp.md)). [`render.yaml`](../render.yaml)
-describes both services. Everything below is done once; after that, every commit to the
-Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged pull request goes live.
+describes both services. Render builds the API's image from
+[`server/Dockerfile`](../server/Dockerfile), the one a local run uses
+([ADR-0025](decisions/0025-three-containers-render-builds-the-api.md)), and serves the pages as a
+static site. Everything below is done once; after that, every commit to the Blueprint's branch
+redeploys. This app's Blueprint follows `main`, so a merged pull request goes live.
 
 ## Accounts
 
@@ -44,6 +47,12 @@ Blueprint's branch redeploys. This app's Blueprint follows `main`, so a merged p
    `"storage":"mongodb"` and `"address":"0.0.0.0"`. A server that starts without
    `NODE_ENV=production` listens on 127.0.0.1 only, so Render finds no port and the deploy fails.
 
+## When a deploy fails
+
+A build that fails, or a server that refuses its settings, leaves the running version in place: the
+site keeps working on the old code, so look at the service's **Events** page after a merge. To undo
+a deploy that started, revert its pull request.
+
 ## The document endpoint for AI clients
 
 With `DOCUMENT_SEARCH=on`, the API serves the public documents over the Model Context Protocol at
@@ -76,8 +85,9 @@ time until `clientIp` is this machine's public address. At the right count it is
 
 Measured on 2026-11-25 (free web service, Frankfurt): the request arrived from `127.0.0.1` with
 `X-Forwarded-For: 198.51.100.9, <client>, <Cloudflare edge>, <Render 10.x proxy>`, so
-`TRUST_PROXY` is 3. If Render changes its routing, measure again: a count that is now too high
-trusts the forged entry.
+`TRUST_PROXY` is 3. That was before the API ran from a Docker image. If Render changes its routing,
+or the service changes its runtime, measure again: a count that is now too high trusts the forged
+entry.
 
 ## Checks
 

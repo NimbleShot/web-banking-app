@@ -31,8 +31,8 @@ document search and help desk calls are off, until `server/.env` holds their key
 ([`server/.env.example`](server/.env.example)); its `MONGODB_URI` is never used here.
 
 [`compose.yaml`](compose.yaml) starts three containers: the website (nginx), the API and MongoDB
-([ADR-0025](docs/decisions/0025-three-containers-render-builds-the-api.md)). The live site doesn't
-use them.
+([ADR-0025](docs/decisions/0025-three-containers-render-builds-the-api.md)). The live API is built from
+the same `server/Dockerfile`; the live pages are a static site and the live data is on Atlas.
 
 ## Development
 
