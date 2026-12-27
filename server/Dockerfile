@@ -1,5 +1,9 @@
-# The API's image (docs/decisions/0025). It is built from the repository's root, where the lockfile
-# is: docker build -f server/Dockerfile .
+# The API's image (docs/decisions/0025), for a local run (compose.yaml) and the live service
+# (render.yaml). It is built from the repository's root, where the lockfile is:
+# docker build -f server/Dockerfile .
+#
+# Never an ARG for a secret: Render passes the service's variables to the build, and a declared one
+# can be read back from the image.
 
 # The manifests alone: while they don't change, Docker reuses the packages installed below.
 FROM node:24-slim AS manifests
