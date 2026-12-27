@@ -1,0 +1,22 @@
+# What the two images are built from, and nothing else (docs/decisions/0025).
+*
+!api
+!client
+!documents
+!server
+!.npmrc
+!package.json
+!package-lock.json
+!tsconfig.base.json
+
+# Never in a build: settings and keys, this machine's installs and builds, the tests.
+**/.env*
+**/*.key
+**/*.pem
+**/*.pk
+**/node_modules
+**/dist
+client/cypress
+client/test
+server/postman
+server/test

@@ -61,6 +61,9 @@ and system packages or binaries the project depends on. A removal deletes the ro
 | `@opentelemetry/sdk-trace-node` | runtime | 2.12.0 (exact) | server | P09 | The tracer provider that carries the Langfuse span processor ([ADR-0020](decisions/0020-banking-assistant-tools-memory-traces.md), AI-4). Not `@opentelemetry/sdk-node` 0.302, which is outside `@langfuse/otel`'s peer range |
 | `mongodb-memory-server` | dev | ^11.3 (11.3.0) | server | P03 | A throwaway MongoDB replica set for the Mongo tests and `test:api` (transactions need a replica set) |
 | `mongod` | system | 8.2.6 (`mongodb-memory-server`'s default) | — | P03 | Downloaded on first use (~120 MB) into `~/.cache/mongodb-binaries`, locally and on the CI runner |
+| `node:24-slim` | image | 24 (24.24.0) | server, client | P10 | Builds both images and runs the API's ([ADR-0025](decisions/0025-three-containers-render-builds-the-api.md), DK-1). Debian, not Alpine: the same C library as development, CI and Render |
+| `nginx:1.30-alpine` | image | 1.30 (1.30.9) | client | P10 | The website's container: serves the built pages and passes the API's paths on (DK-1). Local runs only |
+| `mongo:8.2` | image | 8.2 (8.2.12) | — | P10 | The local run's database, a replica set of one (DK-1). The same release line as the tests' `mongod` |
 | `react` | runtime | ^19.3 (19.3.1) | client | P05 | The UI library |
 | `react-dom` | runtime | ^19.3 (19.3.1) | client | P05 | Renders React in the browser |
 | `react-router` | runtime | ^8.5 (8.5.2) | client | P05 | Client-side routes, in data mode. Never `react-router-dom` (gotcha 10) |
@@ -131,7 +134,7 @@ Kinds: `dev` (devDependency) · `runtime` (dependency) · `npx` (pinned, never i
 |-------|--------|---------|-------|
 | MongoDB | **Fixed**, hosted on **Atlas M0** (free) | server 8.x/9.x, driver 7.9 | M0 is a 3-node replica set, so **multi-document transactions work**. Free limits: 512 MB, 100 ops/sec, idle clusters can be paused |
 | Mongoose | **Fixed** | 9.12 | Use `connection.transaction()` for the transfer. Has TypeScript support (`InferSchemaType`) |
-| Local DB | Docker `mongo` image **started as a single-node replica set** | — | A plain `mongo` container is a standalone server, and **transactions fail on standalone**. Needs `--replSet rs0` plus `rs.initiate()`, or use Atlas for dev too |
+| Local DB | Docker `mongo` image **started as a single-node replica set** | 8.2 | A plain `mongo` container is a standalone server, and **transactions fail on standalone**. [`compose.yaml`](../compose.yaml) starts it with `--replSet rs0`, and its first health check runs `rs.initiate()` |
 
 ### Verification messages (OTP)
 | Option | Cost | Gotcha |
@@ -171,7 +174,7 @@ only a **hash** of it with an expiry, count wrong attempts, and limit re-sends.
 ### Infrastructure and deployment
 | Piece | Choice | Notes |
 |-------|--------|-------|
-| Docker | **Fixed** (phase 10) | Multi-stage Dockerfile for the API, plus `docker compose` with Mongo as a replica set. `.dockerignore` keeps `node_modules` and `.env` out of the image. Developed against Docker 29 |
+| Docker | **Fixed** (phase 10), [ADR-0025](decisions/0025-three-containers-render-builds-the-api.md) | [`compose.yaml`](../compose.yaml) runs the website (nginx), the API and Mongo as a replica set, for a local run only. Multi-stage Dockerfiles; `.dockerignore` lets in only what the images are built from. Needs Docker 25 (`start_interval`) and Compose 2.24 (an optional `env_file`), or newer. Developed against Docker 29 |
 | Front-end host | **Render** static site (free), [ADR-0017](decisions/0017-deploy-render-resend-page-csp.md) | Static Vite build from `render.yaml`, with a rewrite of all paths to `index.html` (Render serves existing files first), or deep links 404 on refresh. Vercel was the first plan; one Render Blueprint now describes both halves |
 | Back-end host | **Render** free web service, `render.yaml` ([deploy steps](deploy.md)) | Sleeps after 15 min idle, ~1 min cold start, no outbound SMTP, files on disk are lost on restart (fine; data lives in Atlas). Deploys from GitHub/GitLab.com or a Dockerfile. Vercel can now hold WebSockets (beta), but a long-lived Express + Socket.IO server is a better fit for Render |
 | Railway | Listed in the keywords | No longer really free: a one-time $5 trial, then $1/month credit. Fine to *know*, not the default |

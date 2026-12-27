@@ -24,3 +24,22 @@ jobs:
       - run: npm run check
       - run: npm run test:api
         timeout-minutes: 5
+
+  # The three containers of a local run (docs/decisions/0025), and the API flow through the website's
+  # address. `check` can't see a file or a package missing from an image.
+  docker:
+    name: docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: docker compose up --build --wait --wait-timeout 180
+      - run: >-
+          npx --yes newman@6.2.3 run server/postman/flow.postman_collection.json
+          -e server/postman/local.postman_environment.json
+          --env-var baseUrl=http://localhost:8080 --bail
+      - if: failure()
+        run: docker compose logs

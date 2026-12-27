@@ -1,7 +1,7 @@
 // Entry point: read the configuration, open the storage, build the app, listen.
 import { createApp } from './app';
 import { systemClock } from './clock';
-import { ConfigError, listenHost, loadConfig } from './config';
+import { ConfigError, loadConfig } from './config';
 import type { McpDoor } from './http/mcp';
 import type { TelegramDoor } from './http/telegram';
 import { createLive } from './live';
@@ -104,7 +104,7 @@ async function main(): Promise<void> {
     throw error;
   }
   // Express 5 hands a failed bind (port taken, no permission) to this callback.
-  const server = app.listen(config.port, listenHost(config.nodeEnv), (error?: Error) => {
+  const server = app.listen(config.port, config.listenHost, (error?: Error) => {
     if (error) {
       logger.fatal({ err: error, port: config.port }, 'server could not listen');
       process.exitCode = 1;

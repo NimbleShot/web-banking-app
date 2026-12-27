@@ -2,6 +2,7 @@
 // DP-5 (its local half): each request's log line names the client the rate limits count.
 import { describe, expect, it } from '@jest/globals';
 import request from 'supertest';
+import { ConfigError, loadConfig } from '../src/config';
 import { createLogger } from '../src/logger';
 import { buildTestHarness, TEST_SECRETS } from './support/app';
 import { startServer } from './support/run-server';
@@ -21,6 +22,30 @@ describe('DP-3 outside production the server accepts connections from its own ma
     },
     30000,
   );
+
+  it('[DP-3] LISTEN_HOST opens a development server to other machines, as its container needs', async () => {
+    const server = await startServer({
+      ...TEST_SECRETS,
+      NODE_ENV: 'development',
+      LISTEN_HOST: '0.0.0.0',
+    });
+    try {
+      expect(server.listening).toMatchObject({ address: '0.0.0.0', nodeEnv: 'development' });
+    } finally {
+      await server.stop();
+    }
+  }, 30000);
+
+  it('[DP-3] a blank LISTEN_HOST is unset, and one that is not an IP address is refused, naming the variable', () => {
+    const load = (LISTEN_HOST: string) =>
+      loadConfig({ ...TEST_SECRETS, NODE_ENV: 'development', LISTEN_HOST });
+
+    expect(load('  ').listenHost).toBe('127.0.0.1');
+    for (const wrong of ['yes', 'localhost', '0.0.0.0:3000']) {
+      expect(() => load(wrong)).toThrow(ConfigError);
+      expect(() => load(wrong)).toThrow(/LISTEN_HOST must be an IP address/);
+    }
+  });
 });
 
 describe('DP-5 the client the rate limits count is in the request log', () => {

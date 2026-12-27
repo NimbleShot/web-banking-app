@@ -1,6 +1,7 @@
 // Configuration, read once from environment variables at start-up (docs/decisions/0009).
 // Every variable is listed in server/.env.example.
 import { createPrivateKey } from 'node:crypto';
+import { isIP } from 'node:net';
 
 const NODE_ENVS = ['development', 'test', 'production'] as const;
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const;
@@ -37,6 +38,8 @@ export const GENERATE_SECRET = `node -p "require('node:crypto').randomBytes(${MI
 
 export type AppConfig = {
   port: number;
+  /** The address the server listens on: LISTEN_HOST, or `defaultListenHost` without it (DP-3). */
+  listenHost: string;
   nodeEnv: NodeEnv;
   logLevel: LogLevel;
   /** The one origin allowed to call the API from a browser (SEC-3). */
@@ -201,11 +204,11 @@ function oneOf<T extends string>(value: string, allowed: readonly T[]): value is
 }
 
 /**
- * Where the server listens (DP-3): every interface in production, this machine only otherwise.
- * A host deployed without NODE_ENV=production then can't be reached, so its deploy fails instead
- * of serving the test outbox's passcodes to anyone.
+ * Where the server listens without LISTEN_HOST (DP-3): every interface in production, this machine
+ * only otherwise. A host deployed without NODE_ENV=production then can't be reached, so its deploy
+ * fails instead of serving the test outbox's passcodes to anyone.
  */
-export function listenHost(nodeEnv: NodeEnv): string {
+function defaultListenHost(nodeEnv: string): string {
   return nodeEnv === 'production' ? '0.0.0.0' : '127.0.0.1';
 }
 
@@ -233,6 +236,15 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
 
   const nodeEnv = read('NODE_ENV') ?? 'development';
   if (!oneOf(nodeEnv, NODE_ENVS)) problems.push(`NODE_ENV must be one of ${NODE_ENVS.join(', ')}`);
+
+  // Set by compose.yaml, where the website reaches a development server from another container
+  // (docs/decisions/0025).
+  const listenHost = read('LISTEN_HOST') ?? defaultListenHost(nodeEnv);
+  if (isIP(listenHost) === 0) {
+    problems.push(
+      `LISTEN_HOST must be an IP address, such as 0.0.0.0 for every interface (got "${listenHost}")`,
+    );
+  }
 
   const logLevel = read('LOG_LEVEL') ?? 'info';
   if (!oneOf(logLevel, LOG_LEVELS)) {
@@ -478,6 +490,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
   }
   return {
     port,
+    listenHost,
     nodeEnv: nodeEnv as NodeEnv,
     logLevel: logLevel as LogLevel,
     corsOrigin,
